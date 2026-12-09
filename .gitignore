@@ -11,6 +11,7 @@ CMakeLists.txt.user*
 *.zip
 *.tar.gz
 *.msix
+aqtinstall.log
 /dist/
 
 # Editors and tools

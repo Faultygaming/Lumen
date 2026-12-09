@@ -36,7 +36,7 @@ pip3 install -q aqtinstall "cmake>=3.25"
 qt="$work/qt/$QT_VERSION/gcc_64"
 # WORK_DIR can be a mounted folder, so a rerun reuses the download.
 if [ ! -x "$qt/bin/qmake" ]; then
-    aqt install-qt -O "$work/qt" linux desktop "$QT_VERSION" linux_gcc_64 >"$work/aqt.log" 2>&1 \
+    (cd "$work" && aqt install-qt -O "$work/qt" linux desktop "$QT_VERSION" linux_gcc_64) >"$work/aqt.log" 2>&1 \
         || { tail -20 "$work/aqt.log"; exit 1; }
 fi
 
