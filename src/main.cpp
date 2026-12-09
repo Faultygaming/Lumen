@@ -29,7 +29,7 @@
 
 namespace {
 
-const char *Version = "0.1.0";
+const char *Version = LUMEN_VERSION;
 
 const char *Usage = "Usage: lumen [--background] [--demo]\n"
                     "       lumen <command>\n"

@@ -56,6 +56,17 @@ lumen quit                 # hand the lights back and stop
 
 The effects are `rainbow`, `theme`, `aurora`, `gradient`, `spiral`, `fire`, `ripples`, `stars`, `scanner`, `breathing`, `cycle` and `solid`.
 
+## Installing
+
+Download `Lumen-<version>-x86_64.AppImage` from the [Releases page](https://github.com/Faultygaming/Lumen/releases), make it executable, and run it:
+
+```sh
+chmod +x Lumen-*-x86_64.AppImage
+./Lumen-*-x86_64.AppImage
+```
+
+It carries its own Qt, so it runs on most x86-64 distributions from 2022 on. OpenRGB itself isn't included: install it from your distribution. `SHA256SUMS` on the same page lets you check the download.
+
 ## Before the first run
 
 OpenRGB needs access to the hardware:
@@ -76,6 +87,20 @@ cmake --install build --prefix ~/.local
 ```
 
 Lumen needs Qt 6 (base, declarative, svg, wayland) and, at run time, `openrgb`. The tests run against a fake OpenRGB server, so they need no hardware.
+
+`ci/appimage.sh` builds the AppImage the way the releases are built, in an Ubuntu 22.04 container; the file lands in `dist/`:
+
+```sh
+podman run --rm -v "$PWD:/src" -w /src docker.io/library/ubuntu:22.04 ci/appimage.sh
+```
+
+### Releasing
+
+1. Set the new version in `project(lumen VERSION …)` in `CMakeLists.txt`.
+2. Add a `## <version>` section at the top of `CHANGELOG.md`.
+3. Commit, then tag and push: `git tag v<version> && git push origin v<version>`.
+
+The Release workflow checks the tag against both, builds and tests the AppImage, and publishes it with the changelog section as the notes. A tag with a dash (`v0.2.0-rc1`) becomes a prerelease.
 
 ## Planned
 

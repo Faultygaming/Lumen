@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(lumen LANGUAGES CXX)
+# The one version number: --version, the release tag and the packages read it.
+project(lumen VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +25,7 @@ target_compile_options(lumen_core PUBLIC -Wall -Wextra)
 
 add_executable(lumen src/main.cpp src/resources.qrc)
 target_link_libraries(lumen PRIVATE lumen_core)
+target_compile_definitions(lumen PRIVATE LUMEN_VERSION="${PROJECT_VERSION}")
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()

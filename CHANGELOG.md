@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0
+
+The first release. Tested on Arch Linux with OpenRGB 1.1.
+
+- Lay out your PC's RGB devices on a canvas by dragging them from the device list, then move, turn and resize them.
+- Twelve effects that play across the whole canvas, each with its own settings, including one that follows your Omarchy theme.
+- Fans and strips on addressable (ARGB) headers, added by hand with their LED count and shape.
+- Flash a device's lights to find it in the case.
+- Brightness, lights on/off, undo and redo, and keyboard shortcuts for everything (`?` lists them).
+- Lumen keeps running after its window closes; Shift+Q quits and hands each device back to what you chose under "When Lumen quits".
+- Starts OpenRGB's server itself when none is running.
+- A command line for a running Lumen: `lumen status`, `lumen effect fire`, `lumen brightness 60`, `lumen off`.
+- English and Danish.
