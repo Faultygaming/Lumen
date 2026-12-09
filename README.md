@@ -79,7 +79,7 @@ Lumen needs Qt 6 (base, declarative, svg, wayland) and, at run time, `openrgb`. 
 
 ## Planned
 
-- A shared component library: fan, strip and device layouts that anyone can add, matched automatically when OpenRGB can name the device. See [docs/addons/component-library.md](docs/addons/component-library.md).
+See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 

@@ -1,2 +1,31 @@
+# Build output
 /build/
+/build-*/
+/out/
 /compile_commands.json
+CMakeUserPresets.json
+CMakeLists.txt.user*
+
+# Release files built by hand or by CI
+*.AppImage
+*.zip
+*.tar.gz
+*.msix
+/dist/
+
+# Editors and tools
+/.cache/
+/.vscode/
+/.idea/
+/.qtcreator/
+*.swp
+*~
+.DS_Store
+.flatpak-builder/
+
+# Local AI assistant settings
+/.claude/
+CLAUDE.local.md
+
+# Private working notes: plans and decisions that stay on this machine
+/notes/
