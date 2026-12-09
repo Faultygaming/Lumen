@@ -76,6 +76,10 @@ cmake --install build --prefix ~/.local
 
 Lumen needs Qt 6 (base, declarative, svg, wayland) and, at run time, `openrgb`. The tests run against a fake OpenRGB server, so they need no hardware.
 
+## Planned
+
+- A shared component library: fan, strip and device layouts that anyone can add, matched automatically when OpenRGB can name the device. See [docs/addons/component-library.md](docs/addons/component-library.md).
+
 ## License
 
 MIT
