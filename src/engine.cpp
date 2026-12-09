@@ -111,10 +111,7 @@ QHash<QString, QString> Engine::takeControl(const Document &document, const QStr
             m_client->setCustomMode(d);
             m_controlled.insert(d);
         } else if (device.activeMode == direct) {
-            for (int m = 0; m < device.modes.size(); ++m) {
-                if (device.modes[m].name == settings.restoreMode && m != direct)
-                    m_client->restoreMode(d, m);
-            }
+            handBack(d, settings);
         }
     }
     // Whatever was sent before went to a device that may since have changed.
@@ -124,16 +121,40 @@ QHash<QString, QString> Engine::takeControl(const Document &document, const QStr
     return found;
 }
 
+// Some controllers can't report the mode they were in, so OpenRGB says
+// Direct and there is nothing to go back to: the quit setting decides.
+void Engine::handBack(int d, const DeviceSettings &settings) {
+    const OpenRgb::Device &device = m_client->devices()[d];
+    const int direct = device.directMode();
+    auto find = [&](const QString &name) {
+        for (int m = 0; m < device.modes.size(); ++m) {
+            if (m != direct && device.modes[m].name.compare(name, Qt::CaseInsensitive) == 0)
+                return m;
+        }
+        return -1;
+    };
+    QString target = settings.restoreMode;
+    if (settings.quitMode == "keep") {
+        target.clear();
+    } else if (settings.quitMode == "off") {
+        const int off = find("Off");
+        if (off >= 0)
+            m_client->restoreMode(d, off);
+        else
+            m_client->updateLeds(d, QVector<quint32>(device.ledCount(), 0));
+        return;
+    } else if (settings.quitMode.startsWith("mode:")) {
+        target = settings.quitMode.mid(5);
+    }
+    if (const int m = target.isEmpty() ? -1 : find(target); m >= 0)
+        m_client->restoreMode(d, m);
+}
+
 void Engine::releaseAll(const Document &document, const QStringList &keys) {
     const QVector<OpenRgb::Device> &devices = m_client->devices();
     for (int d : std::as_const(m_controlled)) {
-        if (d >= devices.size())
-            continue;
-        const QString mode = document.devices.value(keys.value(d)).restoreMode;
-        for (int m = 0; m < devices[d].modes.size(); ++m) {
-            if (devices[d].modes[m].name == mode && m != devices[d].directMode())
-                m_client->restoreMode(d, m);
-        }
+        if (d < devices.size())
+            handBack(d, document.devices.value(keys.value(d)));
     }
     m_controlled.clear();
     updateTimer();

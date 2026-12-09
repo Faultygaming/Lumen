@@ -214,6 +214,20 @@ int Backend::ledCount() const {
     return count;
 }
 
+namespace {
+// The device's own modes, for the quit setting: not Direct, which is
+// Lumen's, and not Off, which the setting offers by itself.
+QStringList ownModes(const OpenRgb::Device &device) {
+    QStringList names;
+    for (int m = 0; m < device.modes.size(); ++m) {
+        const QString name = device.modes[m].name;
+        if (m != device.directMode() && name.compare("Off", Qt::CaseInsensitive) != 0 && !names.contains(name))
+            names << name;
+    }
+    return names;
+}
+} // namespace
+
 QVariantList Backend::devices() const {
     QVariantList list;
     const QVector<OpenRgb::Device> &devices = m_client.devices();
@@ -254,6 +268,9 @@ QVariantList Backend::devices() const {
                             {"typeName", typeName(device.type)},
                             {"enabled", m_doc.devices.value(key).enabled},
                             {"canDrive", device.directMode() >= 0},
+                            {"quitMode", m_doc.devices.value(key).quitMode},
+                            {"restoreMode", m_doc.devices.value(key).restoreMode},
+                            {"modes", ownModes(device)},
                             {"ledCount", device.ledCount()},
                             {"zones", zones}};
     }
@@ -424,6 +441,15 @@ void Backend::setDeviceEnabled(const QString &key, bool enabled) {
     m_pieces.refresh();
     emit devicesChanged();
     emit selectionChanged();
+    scheduleSave();
+}
+
+void Backend::setQuitMode(const QString &key, const QString &mode) {
+    const bool known = mode.isEmpty() || mode == "keep" || mode == "off" || (mode.startsWith("mode:") && mode.size() > 5);
+    if (!known || !m_doc.devices.contains(key) || m_doc.devices[key].quitMode == mode)
+        return;
+    m_doc.devices[key].quitMode = mode;
+    emit devicesChanged();
     scheduleSave();
 }
 

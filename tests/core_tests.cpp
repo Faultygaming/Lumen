@@ -493,6 +493,59 @@ private slots:
         backend.shutdown();
         QTRY_COMPARE(fake.devices()[4].activeMode, keyboardOwn);
     }
+
+    void quitSettingDecidesWhatEachDeviceShows() {
+        FakeOpenRgbServer fake;
+        QVector<OpenRgb::Device> devices = FakeOpenRgbServer::demoDevices();
+        // Devices 1 and 2 can't say what they showed before: OpenRGB reports Direct.
+        devices[1].activeMode = devices[1].directMode();
+        devices[2].activeMode = devices[2].directMode();
+        fake.setDevices(devices);
+        QVERIFY(fake.listen());
+        const QStringList keys = Layout::deviceKeys(fake.devices());
+        QTemporaryDir dir;
+        const QString config = dir.filePath("lumen.json");
+        auto modeIndex = [&](int d, const QString &name) {
+            for (int m = 0; m < fake.devices()[d].modes.size(); ++m) {
+                if (fake.devices()[d].modes[m].name == name)
+                    return m;
+            }
+            return -1;
+        };
+        {
+            Backend backend(options(fake.port(), config));
+            QTRY_COMPARE(backend.status(), QString("connected"));
+            QSignalSpy updated(&fake, &FakeOpenRgbServer::ledsUpdated);
+            QTRY_VERIFY(updated.count() > 3);
+
+            // Each device offers its own modes, without Direct.
+            const QVariantMap first = backend.devices().value(1).toMap();
+            QVERIFY(first.value("modes").toStringList().contains("Static"));
+            QVERIFY(!first.value("modes").toStringList().contains("Direct"));
+            QCOMPARE(first.value("restoreMode").toString(), QString());
+
+            backend.setQuitMode(keys[1], "mode:Static");
+            backend.setQuitMode(keys[2], "off");
+            backend.setQuitMode(keys[3], "keep");
+            backend.setQuitMode(keys[4], "nonsense");
+            QCOMPARE(backend.devices().value(4).toMap().value("quitMode").toString(), QString());
+            backend.shutdown();
+        }
+        // Picked mode, off (no Off mode here, so black), kept colors, and
+        // the remembered mode for the device left on its default.
+        QTRY_COMPARE(fake.devices()[1].activeMode, modeIndex(1, "Static"));
+        QTRY_VERIFY(std::all_of(fake.devices()[2].colors.begin(), fake.devices()[2].colors.end(),
+                                [](quint32 c) { return c == 0; }));
+        QCOMPARE(fake.devices()[3].activeMode, fake.devices()[3].directMode());
+        QTRY_COMPARE(fake.devices()[4].activeMode, FakeOpenRgbServer::demoDevices()[4].activeMode);
+
+        // The setting is saved with the layout.
+        QFile file(config);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject saved = QJsonDocument::fromJson(file.readAll()).object().value("devices").toObject();
+        QCOMPARE(saved.value(keys[1]).toObject().value("quitMode").toString(), QString("mode:Static"));
+        QCOMPARE(saved.value(keys[3]).toObject().value("quitMode").toString(), QString("keep"));
+    }
 };
 
 QTEST_MAIN(CoreTests)

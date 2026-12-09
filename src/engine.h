@@ -51,6 +51,8 @@ public:
     QHash<QString, QString> takeControl(const Document &document, const QStringList &keys);
     // Hands every device back in the mode the document remembers.
     void releaseAll(const Document &document, const QStringList &keys);
+    // Puts one device in what its settings ask for once Lumen lets go.
+    void handBack(int device, const DeviceSettings &settings);
 
     const QVector<Dot> &dots() const { return m_dots; }
     float time() const { return float(m_clock.elapsed()) / 1000.f; }

@@ -78,6 +78,52 @@ Item {
                     color: theme.colors.yellow || theme.foreground
                 }
 
+                // What the device shows once Lumen lets go of it. Some
+                // controllers can't say what they showed before, and then
+                // nothing is remembered to go back to.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    visible: card.modelData.canDrive && card.modelData.enabled
+                    spacing: 2
+                    Label {
+                        text: qsTr("When Lumen quits")
+                        font.pixelSize: 12
+                        color: Qt.alpha(theme.foreground, 0.62)
+                    }
+                    ComboBox {
+                        id: quitBox
+                        objectName: "quit:" + card.modelData.key
+                        Layout.fillWidth: true
+                        Material.roundedScale: theme.radius
+                        font.pixelSize: 12
+                        implicitHeight: 36
+                        topInset: 0
+                        bottomInset: 0
+                        textRole: "text"
+                        valueRole: "value"
+                        readonly property string remembered: card.modelData.restoreMode || ""
+                        model: {
+                            const items = [{ value: "", text: remembered !== ""
+                                             ? qsTr("Back to %1").arg(remembered)
+                                             : qsTr("Keep the last colors") }]
+                            if (remembered !== "")
+                                items.push({ value: "keep", text: qsTr("Keep the last colors") })
+                            items.push({ value: "off", text: qsTr("Turn off") })
+                            for (const name of card.modelData.modes || []) {
+                                if (name !== remembered)
+                                    items.push({ value: "mode:" + name, text: name })
+                            }
+                            return items
+                        }
+                        currentIndex: {
+                            const index = indexOfValue(card.modelData.quitMode || "")
+                            return index >= 0 ? index : 0
+                        }
+                        onActivated: backend.setQuitMode(card.modelData.key, currentValue)
+                    }
+                }
+
                 Repeater {
                     model: card.modelData.zones
 

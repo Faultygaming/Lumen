@@ -123,6 +123,8 @@ public:
     Q_INVOKABLE void identify(const QString &id);
 
     Q_INVOKABLE void setDeviceEnabled(const QString &key, bool enabled);
+    // "", "keep", "off" or "mode:<name>"; see DeviceSettings::quitMode.
+    Q_INVOKABLE void setQuitMode(const QString &key, const QString &mode);
     Q_INVOKABLE QString addComponent(const QString &deviceKey, const QString &zone, const QString &kind);
     Q_INVOKABLE void removeComponent(const QString &id);
     Q_INVOKABLE void setComponentLeds(const QString &id, int leds);

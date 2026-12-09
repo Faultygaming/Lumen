@@ -41,6 +41,11 @@ struct DeviceSettings {
     bool enabled = true;
     // The device's own mode when Lumen took it over, to hand it back to.
     QString restoreMode;
+    // What the device shows once Lumen lets go of it: empty goes back to
+    // restoreMode, or keeps the last colors when none is known; "keep" keeps
+    // the last colors; "off" turns it off; "mode:<name>" picks one of the
+    // device's own modes.
+    QString quitMode;
 };
 
 // Everything Lumen remembers, saved as one JSON file.

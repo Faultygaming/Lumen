@@ -11,6 +11,7 @@ It reaches the hardware through [OpenRGB](https://openrgb.org)'s SDK server. Whe
 - **Effects**: twelve of them, each with its own settings in the right pane. *Desktop theme* uses the colors of your Omarchy theme and changes when the theme does.
 - **Devices**: every device OpenRGB found, with a switch to let Lumen set its colors or leave it alone. Drag a device from the list onto the canvas, or tick its box to put it back where it last was.
 - **The canvas**: drag a device to move it, pull its round handle to turn it, and pull its corner to resize it. Double-click a device to flash its lights, so you can tell which one is which in the case.
+- **When Lumen quits**: each device card says what the device shows once Lumen lets go of it. By default it goes back to the effect it had before. Some controllers, such as ASUS's USB Aura, can't report that effect, so pick one of the device's own modes, keep the last colors, or turn it off.
 - **Fans and strips on ARGB headers**: OpenRGB can't tell what is plugged into a mainboard's addressable header. Use *+ Fan* and *+ Strip* under the header to add them, then set each one's LED count and shape (line, ring, grid or point) in the right pane.
 
 Lumen keeps running after its window closes, so the effect keeps playing. *Start with the desktop* in the ⋮ menu starts it without a window when you log in.

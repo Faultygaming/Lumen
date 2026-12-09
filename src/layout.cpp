@@ -70,6 +70,8 @@ QJsonObject Document::toJson() const {
         QJsonObject device{{"enabled", it->enabled}};
         if (!it->restoreMode.isEmpty())
             device.insert("restoreMode", it->restoreMode);
+        if (!it->quitMode.isEmpty())
+            device.insert("quitMode", it->quitMode);
         devicesJson.insert(it.key(), device);
     }
     return {{"version", 1},       {"effect", effect},          {"params", paramsJson}, {"brightness", brightness},
@@ -87,7 +89,8 @@ Document Document::fromJson(const QJsonObject &json) {
     const QJsonObject devicesJson = json.value("devices").toObject();
     for (auto it = devicesJson.begin(); it != devicesJson.end(); ++it) {
         const QJsonObject device = it.value().toObject();
-        d.devices.insert(it.key(), {device.value("enabled").toBool(true), device.value("restoreMode").toString()});
+        d.devices.insert(it.key(), {device.value("enabled").toBool(true), device.value("restoreMode").toString(),
+                                    device.value("quitMode").toString()});
     }
     d.setPiecesJson(json.value("pieces").toArray());
     return d;
