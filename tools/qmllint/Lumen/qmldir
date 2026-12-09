@@ -1,0 +1,3 @@
+module Lumen
+typeinfo Lumen.qmltypes
+depends QtQuick

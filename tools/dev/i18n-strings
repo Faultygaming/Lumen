@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+# Prints, as JSON, every literal handed to qsTr()/tr() in src/, with whether
+# the call passes a count (a third argument): the list en.json must match.
+import json, re, sys, pathlib
+root = pathlib.Path(__file__).resolve().parents[2] / "src"
+found = {}
+call = re.compile(r'\b(qsTr|tr)\(\s*"((?:[^"\\]|\\.)*)"(\s*,\s*"(?:[^"\\]|\\.)*"\s*,)?')
+for path in sorted(root.iterdir()):
+    if path.suffix not in (".qml", ".cpp", ".h"):
+        continue
+    for m in call.finditer(path.read_text()):
+        text = bytes(m.group(2), "utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8")
+        found[text] = found.get(text, False) or bool(m.group(3))
+json.dump(found, sys.stdout, ensure_ascii=False, indent=1)

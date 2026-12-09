@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="14" fill="#16161E"/>
+  <circle cx="32" cy="32" r="17" fill="none" stroke="#2A2B3A" stroke-width="9"/>
+  <circle cx="32.00" cy="15.00" r="6" fill="#FF2626" opacity="0.35"/>
+  <circle cx="32.00" cy="15.00" r="3.6" fill="#FF2626"/>
+  <circle cx="40.50" cy="17.28" r="6" fill="#FF9326" opacity="0.35"/>
+  <circle cx="40.50" cy="17.28" r="3.6" fill="#FF9326"/>
+  <circle cx="46.72" cy="23.50" r="6" fill="#FFFF26" opacity="0.35"/>
+  <circle cx="46.72" cy="23.50" r="3.6" fill="#FFFF26"/>
+  <circle cx="49.00" cy="32.00" r="6" fill="#93FF26" opacity="0.35"/>
+  <circle cx="49.00" cy="32.00" r="3.6" fill="#93FF26"/>
+  <circle cx="46.72" cy="40.50" r="6" fill="#26FF26" opacity="0.35"/>
+  <circle cx="46.72" cy="40.50" r="3.6" fill="#26FF26"/>
+  <circle cx="40.50" cy="46.72" r="6" fill="#26FF93" opacity="0.35"/>
+  <circle cx="40.50" cy="46.72" r="3.6" fill="#26FF93"/>
+  <circle cx="32.00" cy="49.00" r="6" fill="#26FFFF" opacity="0.35"/>
+  <circle cx="32.00" cy="49.00" r="3.6" fill="#26FFFF"/>
+  <circle cx="23.50" cy="46.72" r="6" fill="#2693FF" opacity="0.35"/>
+  <circle cx="23.50" cy="46.72" r="3.6" fill="#2693FF"/>
+  <circle cx="17.28" cy="40.50" r="6" fill="#2626FF" opacity="0.35"/>
+  <circle cx="17.28" cy="40.50" r="3.6" fill="#2626FF"/>
+  <circle cx="15.00" cy="32.00" r="6" fill="#9326FF" opacity="0.35"/>
+  <circle cx="15.00" cy="32.00" r="3.6" fill="#9326FF"/>
+  <circle cx="17.28" cy="23.50" r="6" fill="#FF26FF" opacity="0.35"/>
+  <circle cx="17.28" cy="23.50" r="3.6" fill="#FF26FF"/>
+  <circle cx="23.50" cy="17.28" r="6" fill="#FF2693" opacity="0.35"/>
+  <circle cx="23.50" cy="17.28" r="3.6" fill="#FF2693"/>
+  <circle cx="32" cy="32" r="6.5" fill="#2A2B3A"/>
+</svg>

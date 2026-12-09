@@ -1,0 +1,197 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+// The strip across the top: what Lumen is connected to, and the controls
+// that apply to every light at once.
+Rectangle {
+    id: bar
+    implicitHeight: 56
+    color: theme.colors.darker_background || theme.colors.dark_background || theme.background
+
+    signal helpRequested()
+
+    readonly property color statusColor: {
+        switch (backend.status) {
+        case "connected": return theme.colors.green || theme.accent
+        case "connecting":
+        case "starting": return theme.colors.yellow || theme.accent
+        default: return theme.colors.red || theme.foreground
+        }
+    }
+    readonly property string statusText: {
+        switch (backend.status) {
+        case "connected":
+            return backend.deviceCount === 0 ? qsTr("Connected, no devices found")
+                                             : qsTr("%Ln devices", "", backend.deviceCount) + "  ·  " + qsTr("%Ln LEDs", "", backend.ledCount)
+        case "connecting": return qsTr("Connecting to OpenRGB…")
+        case "starting": return qsTr("Starting OpenRGB…")
+        case "missing": return qsTr("OpenRGB isn't installed")
+        case "failed": return qsTr("OpenRGB didn't start")
+        default: return qsTr("OpenRGB isn't running")
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 16
+        anchors.rightMargin: 8
+        spacing: 12
+
+        Image {
+            source: "qrc:/lumen.svg"
+            sourceSize: Qt.size(26, 26)
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+        }
+        Label {
+            text: "Lumen"
+            font.pixelSize: 18
+            font.bold: true
+        }
+
+        // The connection, as a chip.
+        Rectangle {
+            objectName: "statusChip"
+            Layout.leftMargin: 8
+            Layout.preferredHeight: 28
+            Layout.preferredWidth: chipRow.implicitWidth + 24
+            radius: Math.min(14, theme.radius)
+            color: theme.colors.lighter_background || theme.colors.selection
+
+            RowLayout {
+                id: chipRow
+                anchors.centerIn: parent
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 8
+                    Layout.preferredHeight: 8
+                    radius: 4
+                    color: bar.statusColor
+                }
+                Label {
+                    text: bar.statusText
+                    font.pixelSize: 13
+                }
+                Label {
+                    visible: backend.demo
+                    text: qsTr("Demo")
+                    font.pixelSize: 11
+                    font.bold: true
+                    color: theme.accent
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        ToolButton {
+            objectName: "undoButton"
+            text: "↶"
+            font.pixelSize: 20
+            enabled: backend.canUndo
+            Material.roundedScale: theme.radius
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Undo") + "  (Ctrl+Z)"
+            onClicked: backend.undo()
+        }
+        ToolButton {
+            objectName: "redoButton"
+            text: "↷"
+            font.pixelSize: 20
+            enabled: backend.canRedo
+            Material.roundedScale: theme.radius
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Redo") + "  (Ctrl+Shift+Z)"
+            onClicked: backend.redo()
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 28
+            color: theme.colors.selection || theme.foreground
+        }
+
+        Label {
+            text: "☀"
+            font.pixelSize: 16
+            color: Qt.alpha(theme.foreground, 0.62)
+        }
+        Slider {
+            id: brightness
+            objectName: "brightness"
+            Layout.preferredWidth: 150
+            from: 0
+            to: 100
+            stepSize: 1
+            value: backend.brightness
+            enabled: backend.lightsOn
+            onMoved: backend.brightness = value
+        }
+        Label {
+            Layout.preferredWidth: 44
+            text: qsTr("%1%").arg(backend.brightness.toLocaleString(Qt.locale(), 'f', 0))
+            color: Qt.alpha(theme.foreground, 0.62)
+            font.features: { "tnum": 1 }
+        }
+
+        Switch {
+            objectName: "lightsSwitch"
+            text: backend.lightsOn ? qsTr("On") : qsTr("Off")
+            checked: backend.lightsOn
+            onToggled: backend.lightsOn = checked
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Turn the lights on or off") + "  (Space)"
+        }
+
+        ToolButton {
+            objectName: "menuButton"
+            text: "⋮"
+            font.pixelSize: 20
+            Material.roundedScale: theme.radius
+            onClicked: menu.open()
+
+            Menu {
+                id: menu
+                y: parent.height
+                Material.roundedScale: theme.radius
+
+                MenuItem {
+                    text: qsTr("Arrange automatically")
+                    enabled: backend.placedCount > 0
+                    onTriggered: backend.arrange()
+                }
+                MenuItem {
+                    text: qsTr("Start with the desktop")
+                    checkable: true
+                    checked: backend.startAtLogin
+                    enabled: !backend.demo
+                    onTriggered: backend.startAtLogin = checked
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: qsTr("Keyboard shortcuts")
+                    onTriggered: bar.helpRequested()
+                }
+                MenuItem {
+                    text: qsTr("Close the window")
+                    onTriggered: bar.Window.window.close()
+                }
+                MenuItem {
+                    text: qsTr("Quit Lumen")
+                    onTriggered: backend.quit()
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: theme.colors.selection || theme.foreground
+    }
+}

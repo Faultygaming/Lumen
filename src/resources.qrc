@@ -1,0 +1,21 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="ColorPopup.qml">ColorPopup.qml</file>
+        <file alias="DevicePanel.qml">DevicePanel.qml</file>
+        <file alias="EffectGallery.qml">EffectGallery.qml</file>
+        <file alias="EffectSettings.qml">EffectSettings.qml</file>
+        <file alias="Inspector.qml">Inspector.qml</file>
+        <file alias="LayoutCanvas.qml">LayoutCanvas.qml</file>
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="ParamControl.qml">ParamControl.qml</file>
+        <file alias="PieceFrame.qml">PieceFrame.qml</file>
+        <file alias="PieceGhost.qml">PieceGhost.qml</file>
+        <file alias="PieceSettings.qml">PieceSettings.qml</file>
+        <file alias="SidePane.qml">SidePane.qml</file>
+        <file alias="StatusCard.qml">StatusCard.qml</file>
+        <file alias="TopBar.qml">TopBar.qml</file>
+        <file alias="lumen.svg">../share/lumen.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+    </qresource>
+</RCC>

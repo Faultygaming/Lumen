@@ -1,0 +1,209 @@
+#pragma once
+
+#include <QColor>
+#include <QJsonArray>
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+#include <functional>
+
+#include "connection.h"
+#include "engine.h"
+#include "layout.h"
+#include "openrgbclient.h"
+#include "piecemodel.h"
+
+// The app's state and actions, for the window: the connection to OpenRGB,
+// the devices, the pieces on the canvas, the effect and its settings. It
+// keeps the document saved, and keeps the lights running with or without a
+// window.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString failure READ failure NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
+    Q_PROPERTY(int deviceCount READ deviceCount NOTIFY devicesChanged)
+    Q_PROPERTY(int ledCount READ ledCount NOTIFY devicesChanged)
+    Q_PROPERTY(QObject *pieces READ pieces CONSTANT)
+    Q_PROPERTY(int placedCount READ placedCount NOTIFY layoutChanged)
+    Q_PROPERTY(int pieceCount READ pieceCount NOTIFY layoutChanged)
+    // Which pieces are on the canvas, apart from the device list, so a drag
+    // doesn't rebuild the list on every move.
+    Q_PROPERTY(QStringList placedIds READ placedIds NOTIFY placementChanged)
+    Q_PROPERTY(QVariantList effects READ effects NOTIFY effectsChanged)
+    Q_PROPERTY(QString effect READ effect NOTIFY effectChanged)
+    Q_PROPERTY(QVariantList effectParams READ effectParams NOTIFY effectChanged)
+    Q_PROPERTY(QVariantMap effectValues READ effectValues NOTIFY effectValuesChanged)
+    Q_PROPERTY(int brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged)
+    Q_PROPERTY(bool lightsOn READ lightsOn WRITE setLightsOn NOTIFY lightsOnChanged)
+    Q_PROPERTY(QString selected READ selected NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
+    Q_PROPERTY(bool startAtLogin READ startAtLogin WRITE setStartAtLogin NOTIFY startAtLoginChanged)
+    Q_PROPERTY(bool previewing READ previewing WRITE setPreviewing NOTIFY previewingChanged)
+    Q_PROPERTY(bool demo READ demo CONSTANT)
+    Q_PROPERTY(double canvasWidth READ canvasWidth CONSTANT)
+    Q_PROPERTY(double canvasHeight READ canvasHeight CONSTANT)
+
+public:
+    struct Options {
+        // Where the document is saved; empty keeps it in memory only.
+        QString configPath;
+        QString host = "127.0.0.1";
+        quint16 port = 6742;
+        // The openrgb binary to start when nothing listens; empty never starts one.
+        QString openrgb;
+        // Where "start with the desktop" puts its entry; empty turns it off.
+        QString autostartDir;
+        // The command that entry runs.
+        QString executable;
+        bool demo = false;
+        // Tests and look runs don't connect until asked.
+        bool connectNow = true;
+    };
+
+    explicit Backend(const Options &options, QObject *parent = nullptr);
+    ~Backend() override;
+
+    QString status() const;
+    QString failure() const { return m_connection.detail(); }
+    QVariantList devices() const;
+    int deviceCount() const;
+    int ledCount() const;
+    QObject *pieces() { return &m_pieces; }
+    int placedCount() const;
+    int pieceCount() const { return m_pieces.rowCount(); }
+    QStringList placedIds() const { return m_placedIds; }
+    QVariantList effects() const;
+    QString effect() const { return m_doc.effect; }
+    QVariantList effectParams() const;
+    QVariantMap effectValues() const;
+    int brightness() const { return m_doc.brightness; }
+    void setBrightness(int percent);
+    bool lightsOn() const { return m_doc.lightsOn; }
+    void setLightsOn(bool on);
+    QString selected() const { return m_selected; }
+    QVariantMap selection() const;
+    bool canUndo() const { return !m_undo.isEmpty(); }
+    bool canRedo() const { return !m_redo.isEmpty(); }
+    bool startAtLogin() const;
+    void setStartAtLogin(bool on);
+    bool previewing() const { return m_previewing; }
+    void setPreviewing(bool previewing);
+    bool demo() const { return m_options.demo; }
+    double canvasWidth() const { return Layout::CanvasWidth; }
+    double canvasHeight() const { return Layout::CanvasHeight; }
+
+    Q_INVOKABLE void retry();
+    Q_INVOKABLE void selectEffect(const QString &id);
+    Q_INVOKABLE void stepEffect(int step);
+    Q_INVOKABLE void setParam(const QString &key, const QVariant &value);
+    Q_INVOKABLE void resetEffect();
+    Q_INVOKABLE void toggleLights() { setLightsOn(!lightsOn()); }
+
+    Q_INVOKABLE void select(const QString &id);
+    Q_INVOKABLE void clearSelection() { select({}); }
+    // The next (or previous) piece on the canvas, for Tab and Shift+Tab.
+    Q_INVOKABLE void selectNext(int step);
+    // A drag or a slider is one gesture, so it is one step to undo.
+    Q_INVOKABLE void beginGesture();
+    Q_INVOKABLE void endGesture();
+    Q_INVOKABLE void movePiece(const QString &id, double x, double y);
+    Q_INVOKABLE void resizePiece(const QString &id, double w, double h);
+    Q_INVOKABLE void setRotation(const QString &id, double degrees);
+    Q_INVOKABLE void nudge(double dx, double dy);
+    Q_INVOKABLE void rotateSelected(double degrees);
+    Q_INVOKABLE void setShape(const QString &id, const QString &shape);
+    Q_INVOKABLE void setReverse(const QString &id, bool reverse);
+    Q_INVOKABLE void setPlaced(const QString &id, bool placed);
+    Q_INVOKABLE void arrange();
+    Q_INVOKABLE void identify(const QString &id);
+
+    Q_INVOKABLE void setDeviceEnabled(const QString &key, bool enabled);
+    Q_INVOKABLE QString addComponent(const QString &deviceKey, const QString &zone, const QString &kind);
+    Q_INVOKABLE void removeComponent(const QString &id);
+    Q_INVOKABLE void setComponentLeds(const QString &id, int leds);
+
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void quit() { emit quitRequested(); }
+
+    // For the painted items.
+    Engine *engine() { return &m_engine; }
+    QVector<QColor> palette() const { return m_palette; }
+    void setPalette(const QVector<QColor> &palette);
+    // Re-reads the translated names after a language switch.
+    void retranslate();
+    // Hands the devices back, saves, and stops a server Lumen started.
+    void shutdown();
+    // What the command line's `lumen status` prints.
+    QJsonObject statusJson() const;
+    const Document &document() const { return m_doc; }
+    const Piece *piece(const QString &id) const;
+    QString pieceLabel(const Piece &piece) const;
+    QString deviceName(const QString &key) const;
+    bool deviceControlled(const QString &key) const;
+
+signals:
+    void statusChanged();
+    void devicesChanged();
+    void layoutChanged();
+    void placementChanged();
+    void effectsChanged();
+    void effectChanged();
+    void effectValuesChanged();
+    void brightnessChanged();
+    void lightsOnChanged();
+    void selectionChanged();
+    void historyChanged();
+    void startAtLoginChanged();
+    void previewingChanged();
+    void paletteChanged();
+    void quitRequested();
+
+private:
+    void syncDevices();
+    void reconcileHeaders();
+    // Applies a change to one piece, as one step to undo unless a gesture
+    // is under way.
+    void editPiece(const QString &id, const std::function<void(Piece &)> &change);
+    // After any change to the pieces: the engine's map, the model, the save.
+    void relayout();
+    // Tells the device list which pieces are on the canvas, when that changed.
+    void updatePlacement();
+    // After a change to a header's components: its size on the server too.
+    void componentsChanged();
+    void pushUndo(const QJsonArray &snapshot);
+    void scheduleSave();
+    void save();
+    void applyEffect();
+    void takeControl();
+    Piece *findPiece(const QString &id);
+    int deviceIndex(const QString &key) const;
+    const OpenRgb::Zone *zoneOf(const Piece &piece) const;
+    QString newId() const;
+    QString autostartPath() const;
+
+    Options m_options;
+    Document m_doc;
+    OpenRgbClient m_client;
+    Connection m_connection;
+    Engine m_engine;
+    PieceModel m_pieces;
+    QStringList m_keys;
+    QString m_selected;
+    QVector<QColor> m_palette;
+    QList<QJsonArray> m_undo;
+    QList<QJsonArray> m_redo;
+    QJsonArray m_gestureStart;
+    bool m_inGesture = false;
+    bool m_previewing = false;
+    QTimer m_saveTimer;
+    // Header sizes asked for on this connection, so a server that won't take
+    // one isn't asked again and again.
+    QSet<QString> m_resizesAsked;
+    QStringList m_placedIds;
+};

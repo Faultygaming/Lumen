@@ -1,0 +1,36 @@
+import QtQuick.tooling 1.2
+
+// What qmllint needs to know about the types main.cpp registers as
+// `import Lumen` (src/paintitems.h). Keep in step with that header.
+Module {
+    Component {
+        file: "paintitems.h"
+        name: "LedCanvas"
+        accessSemantics: "reference"
+        prototype: "QQuickPaintedItem"
+        exports: ["Lumen/LedCanvas 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property { name: "source"; type: "QObject"; isPointer: true; read: "source"; write: "setSource"; notify: "sourceChanged" }
+        Signal { name: "sourceChanged" }
+    }
+    Component {
+        file: "paintitems.h"
+        name: "EffectView"
+        accessSemantics: "reference"
+        prototype: "QQuickPaintedItem"
+        exports: ["Lumen/EffectView 1.0"]
+        exportMetaObjectRevisions: [256]
+        Property { name: "source"; type: "QObject"; isPointer: true; read: "source"; write: "setSource"; notify: "sourceChanged" }
+        Property { name: "effect"; type: "QString"; read: "effect"; write: "setEffect"; notify: "effectChanged" }
+        Property { name: "params"; type: "QVariantMap"; read: "params"; write: "setParams"; notify: "paramsChanged" }
+        Property { name: "animated"; type: "bool"; read: "animated"; write: "setAnimated"; notify: "animatedChanged" }
+        Property { name: "resolution"; type: "QSize"; read: "resolution"; write: "setResolution"; notify: "resolutionChanged" }
+        Property { name: "radius"; type: "double"; read: "radius"; write: "setRadius"; notify: "radiusChanged" }
+        Signal { name: "sourceChanged" }
+        Signal { name: "effectChanged" }
+        Signal { name: "paramsChanged" }
+        Signal { name: "animatedChanged" }
+        Signal { name: "resolutionChanged" }
+        Signal { name: "radiusChanged" }
+    }
+}

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Checks every QML file. Lumen's own C++ types (import Lumen) are described
+# for qmllint in tools/qmllint.
+cd "$(dirname "$0")/.." && exec /usr/lib/qt6/bin/qmllint --unqualified disable -I tools/qmllint src/*.qml "$@"

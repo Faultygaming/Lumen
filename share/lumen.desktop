@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Lumen
+Name[da]=Lumen
+GenericName=RGB lighting
+GenericName[da]=RGB-belysning
+Comment=Lay out your PC's RGB devices on a canvas and play effects across them
+Comment[da]=Placer din pc's RGB-enheder på et lærred, og lad effekter spille hen over dem
+Exec=lumen
+Icon=lumen
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=RGB;LED;lighting;OpenRGB;fans;
+Keywords[da]=RGB;LED;lys;belysning;OpenRGB;blæsere;
+StartupWMClass=lumen
