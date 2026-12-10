@@ -1,13 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
+- **Updates**: the AppImage installs new releases itself, checked shortly after it starts and once a day. "Restart to update" in the top bar starts the new version; "Update automatically" in the ⋮ menu turns it off, and `lumen update` checks now.
 - **Profiles**: whole saved setups (effect, settings, brightness, canvas, header strips, which devices are on), picked from a dropdown in the top bar, with P, or with `lumen profile <name>`. `lumen profiles` lists them.
 - Fixed: removing the last strip from a header brought a strip back on it later.
 - Fixed: changing a header's strips again before OpenRGB caught up, or undoing back to an earlier size, could leave the header at the wrong length or bring a removed strip back.
 - Fixed: the Devices list jumped back to the top when you added a strip to a header or changed a strip's length.
 - Fixed: a device OpenRGB finds twice on one connection, such as a wired Logitech G502 also listed as wireless, shows once.
 - The Devices tab shows header names in full.
+- Fixed: "Start with the desktop" in the AppImage pointed at a folder that only exists while it runs, so Lumen didn't start with the desktop. An entry saved by an earlier version is corrected at the next start.
+- Lumen builds and runs on Windows, with an installer; Windows downloads aren't published yet.
 - Without an Omarchy theme, Lumen follows the desktop: light or dark as it is set, switching live, and on Windows its accent color.
 
 ## 0.2.0
