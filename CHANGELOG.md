@@ -7,6 +7,7 @@
 - Fixed: changing a header's strips again before OpenRGB caught up, or undoing back to an earlier size, could leave the header at the wrong length or bring a removed strip back.
 - Fixed: a device OpenRGB finds twice on one connection, such as a wired Logitech G502 also listed as wireless, shows once.
 - The Devices tab shows header names in full.
+- Without an Omarchy theme, Lumen follows the desktop: light or dark as it is set, switching live, and on Windows its accent color.
 
 ## 0.2.0
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QSettings>
 #include <QString>
 #include <functional>
@@ -65,6 +66,10 @@ QString openRgbProgram();
 
 // This desktop's start-at-login entry for the given executable.
 std::unique_ptr<Autostart> autostart(const QString &executable);
+
+// The desktop's accent color, or an invalid color where it has none (Lumen
+// then keeps its yellow).
+QColor systemAccent();
 
 // Where Screen glow's pictures come from, or null where Lumen can't capture
 // the screen.

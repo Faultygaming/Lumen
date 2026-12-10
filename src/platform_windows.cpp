@@ -2,7 +2,9 @@
 
 #include "platform.h"
 
+#include <QGuiApplication>
 #include <QObject>
+#include <QPalette>
 #include <vector>
 
 #include "screensource.h"
@@ -99,6 +101,15 @@ QString Platform::openRgbProgram() { return {}; }
 
 std::unique_ptr<Autostart> Platform::autostart(const QString &executable) {
     return std::make_unique<RunKeyAutostart>(RunKeyAutostart::RunKey, QSettings::NativeFormat, executable);
+}
+
+QColor Platform::systemAccent() {
+    // Qt's Windows palette carries the accent the user picked, already in the
+    // shade Windows itself uses on a light or a dark background. Other
+    // platforms (the tests' offscreen one) only have a default there.
+    if (!qGuiApp || QGuiApplication::platformName() != "windows")
+        return {};
+    return QGuiApplication::palette().color(QPalette::Accent);
 }
 
 // Capturing the screen on Windows (Windows.Graphics.Capture or DXGI desktop

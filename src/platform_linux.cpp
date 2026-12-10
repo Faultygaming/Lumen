@@ -38,6 +38,9 @@ std::unique_ptr<Autostart> Platform::autostart(const QString &executable) {
         QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/autostart", executable);
 }
 
+// The settings portal's accent (GNOME 47+, KDE) is plan step L3's later part.
+QColor Platform::systemAccent() { return {}; }
+
 std::unique_ptr<ScreenSource> Platform::screenSource() { return std::make_unique<ScreenCast>(); }
 
 void Platform::watchSessionEnd(QObject *parent, std::function<void()> ended) {

@@ -48,7 +48,18 @@ MinVersion=10.0
 OutputBaseFilename=Lumen-{#AppVersion}-windows-x86_64-setup
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; Light or dark as Windows is set, with Windows 11's own look for the controls.
+WizardStyle=modern dynamic windows11
+; The pictures come from share/lumen.svg (tools/dev/make-icons), drawn large
+; so they stay sharp at 250%.
+SetupIconFile={#SourcePath}..\share\lumen.ico
+WizardImageFile={#SourcePath}..\share\windows\installer-side.png
+WizardSmallImageFile={#SourcePath}..\share\windows\installer-small.png
+; Dark mode would swap in Inno's own dark pictures; ours suit both.
+WizardImageFileDynamicDark={#SourcePath}..\share\windows\installer-side.png
+WizardSmallImageFileDynamicDark={#SourcePath}..\share\windows\installer-small.png
+; A welcome page, so the picture is seen before the finish page too.
+DisableWelcomePage=no
 UninstallDisplayIcon={app}\lumen.exe
 UninstallDisplayName=Lumen
 ; Files in use are closed through the Restart Manager, which sends

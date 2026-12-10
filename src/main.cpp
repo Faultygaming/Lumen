@@ -158,6 +158,15 @@ int runApp(int argc, char *argv[]) {
     Translator translator;
     app.installTranslator(&translator);
     Theme theme;
+    // A look run can stand in for the desktop's light or dark and accent,
+    // to see the window both ways without changing the desktop.
+    if (look && qEnvironmentVariableIsSet("LUMEN_LOOK_SCHEME")) {
+        Theme::SystemLook system = theme.systemLook();
+        system.light = qEnvironmentVariable("LUMEN_LOOK_SCHEME") == "light";
+        system.accent = QColor(qEnvironmentVariable("LUMEN_LOOK_ACCENT"));
+        system.radius = 4;
+        theme.setSystemLook(system);
+    }
 
     FakeOpenRgbServer fake;
     if (demo) {

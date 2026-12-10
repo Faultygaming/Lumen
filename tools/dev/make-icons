@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# Draws share/lumen.svg into the Windows pictures: share/lumen.ico (the app
+# and the installer) and the installer's two wizard images in share/windows/.
+# Run it after changing lumen.svg, and commit what it writes. Needs Pillow.
+#
+# The SVG is a rounded square and circles, so this draws those itself (at 4x,
+# then scaled down) rather than needing an SVG library; anything else in the
+# file stops it.
+import pathlib, sys
+import xml.etree.ElementTree as ET
+from PIL import Image, ImageDraw, ImageFilter
+
+root = pathlib.Path(__file__).resolve().parents[2]
+svg = ET.parse(root / "share" / "lumen.svg").getroot()
+ns = "{http://www.w3.org/2000/svg}"
+view = float(svg.get("viewBox").split()[2])
+SUPER = 4
+
+
+def rgba(color, opacity=1.0):
+    color = color.lstrip("#")
+    return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4)) + (round(255 * opacity),)
+
+
+shapes = []
+for element in svg:
+    tag = element.tag.replace(ns, "")
+    attr = {k: element.get(k) for k in element.keys()}
+    if tag not in ("rect", "circle"):
+        sys.exit(f"make-icons: lumen.svg has a <{tag}>, which this script can't draw")
+    shapes.append((tag, attr))
+
+
+def draw(size, offset=(0, 0), scale=None, background=True, only_leds=False):
+    """The icon's shapes on a transparent size x size canvas (or at scale and offset)."""
+    width, height = (size, size) if isinstance(size, int) else size
+    s = (scale or width / view) * SUPER
+    ox, oy = offset[0] * SUPER, offset[1] * SUPER
+    canvas = Image.new("RGBA", (width * SUPER, height * SUPER), (0, 0, 0, 0))
+    for tag, a in shapes:
+        layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        pen = ImageDraw.Draw(layer)
+        opacity = float(a.get("opacity", 1))
+        if tag == "rect":
+            if not background or only_leds:
+                continue
+            w, h, rx = float(a["width"]) * s, float(a["height"]) * s, float(a.get("rx", 0)) * s
+            pen.rounded_rectangle((ox, oy, ox + w, oy + h), radius=rx, fill=rgba(a["fill"], opacity))
+        else:
+            cx, cy, r = ox + float(a["cx"]) * s, oy + float(a["cy"]) * s, float(a["r"]) * s
+            fill, stroke = a.get("fill", "none"), a.get("stroke")
+            # The LEDs are the colored circles; the ring and hub are the dark ones.
+            led = fill not in ("none", "#2A2B3A")
+            if only_leds and not led:
+                continue
+            if fill != "none":
+                pen.ellipse((cx - r, cy - r, cx + r, cy + r), fill=rgba(fill, opacity))
+            if stroke:
+                w = float(a.get("stroke-width", 1)) * s
+                outer = r + w / 2
+                pen.ellipse((cx - outer, cy - outer, cx + outer, cy + outer), outline=rgba(stroke, opacity), width=round(w))
+        canvas = Image.alpha_composite(canvas, layer)
+    return canvas.resize((width, height), Image.LANCZOS)
+
+
+# The app icon, each size drawn on its own so the small ones stay crisp.
+sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+images = [draw(n) for n in sizes]
+images[-1].save(root / "share" / "lumen.ico", sizes=[(n, n) for n in sizes], append_images=images[:-1])
+
+out = root / "share" / "windows"
+out.mkdir(exist_ok=True)
+# The installer's small picture, top right (55 px at 100%; drawn for 250%).
+draw(138).save(out / "installer-small.png")
+
+# The installer's tall picture beside the welcome and finish pages (164 x 314
+# at 100%; drawn for 250%): the ring of lights, large and glowing, on the
+# icon's own dark.
+W, H = 410, 785
+panel = Image.new("RGBA", (W, H), rgba("#16161E"))
+shade = Image.linear_gradient("L").resize((W, H)).point(lambda v: v * 0.55)
+panel = Image.composite(Image.new("RGBA", (W, H), rgba("#0B0B10")), panel, shade)
+ring = 0.9 * W / view
+offset = ((W - view * ring) / 2, H * 0.42 - view * ring / 2)
+glow = draw((W, H), offset, ring, only_leds=True).filter(ImageFilter.GaussianBlur(28))
+glow.putalpha(glow.getchannel("A").point(lambda v: min(255, int(v * 1.6))))
+panel = Image.alpha_composite(panel, glow)
+panel = Image.alpha_composite(panel, draw((W, H), offset, ring, background=False))
+panel.convert("RGB").save(out / "installer-side.png")
+
+print("wrote share/lumen.ico, share/windows/installer-small.png, share/windows/installer-side.png")

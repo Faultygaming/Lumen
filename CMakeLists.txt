@@ -60,6 +60,12 @@ target_compile_definitions(lumen PRIVATE LUMEN_VERSION="${PROJECT_VERSION}")
 # A window app on Windows: no console opens with it. (So `lumen status` prints
 # nothing there yet; a separate console lumen-cli.exe is planned.)
 set_target_properties(lumen PROPERTIES WIN32_EXECUTABLE ON)
+if(WIN32)
+  # The icon and version details Explorer and Task Manager show.
+  configure_file(share/windows/lumen.rc.in ${CMAKE_BINARY_DIR}/lumen.rc @ONLY)
+  target_sources(lumen PRIVATE ${CMAKE_BINARY_DIR}/lumen.rc)
+  set_property(SOURCE ${CMAKE_BINARY_DIR}/lumen.rc APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/share/lumen.ico)
+endif()
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()

@@ -2,13 +2,18 @@
 #include "theme.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <cmath>
+
+#include "platform.h"
 
 namespace {
 
@@ -19,6 +24,18 @@ const QHash<QString, QColor> &fallbackColors() {
         {"selection", QColor("#3a3a40")}, {"muted", QColor("#5c5c66")},    {"red", QColor("#f7768e")},
         {"green", QColor("#9ece6a")},   {"yellow", QColor("#e0af68")},     {"orange", QColor("#ff9e64")},
         {"blue", QColor("#7aa2f7")},    {"magenta", QColor("#bb9af7")},    {"cyan", QColor("#7dcfff")},
+    };
+    return colors;
+}
+
+// The same for a light desktop: neutral greys, and hues dark enough to read
+// on them.
+const QHash<QString, QColor> &lightFallbackColors() {
+    static const QHash<QString, QColor> colors{
+        {"accent", QColor("#B58900")},  {"background", QColor("#f3f3f3")}, {"foreground", QColor("#1b1b1f")},
+        {"selection", QColor("#dcdce1")}, {"muted", QColor("#8b8b96")},    {"red", QColor("#c4314b")},
+        {"green", QColor("#2f7d32")},   {"yellow", QColor("#9d6a00")},     {"orange", QColor("#c25e00")},
+        {"blue", QColor("#1f5fd1")},    {"magenta", QColor("#8a3ffc")},    {"cyan", QColor("#00799e")},
     };
     return colors;
 }
@@ -106,6 +123,46 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
         m_events.connectToServer(events, QIODevice::ReadOnly);
     refreshRounding();
     reload();
+
+    // The desktop's look, for when there is no Omarchy theme, kept up to date
+    // as the user switches light and dark or picks another accent.
+    if (directory.isEmpty() && qGuiApp) {
+        connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, this, &Theme::followSystem);
+        qGuiApp->installEventFilter(this);
+        followSystem();
+    }
+}
+
+bool Theme::eventFilter(QObject *watched, QEvent *event) {
+    // A new accent color arrives as a new application palette.
+    if (watched == qGuiApp && event->type() == QEvent::ApplicationPaletteChange)
+        followSystem();
+    return QObject::eventFilter(watched, event);
+}
+
+void Theme::followSystem() {
+    SystemLook look;
+    look.light = qGuiApp->styleHints()->colorScheme() == Qt::ColorScheme::Light;
+    look.accent = Platform::systemAccent();
+    // Hyprland's rounding wins where there is Hyprland; elsewhere a small
+    // rounding (Windows 11's own windows use about 8).
+    look.radius = 4;
+    setSystemLook(look);
+}
+
+void Theme::setSystemLook(const SystemLook &look) {
+    if (look == m_system)
+        return;
+    m_system = look;
+    if (m_colors.isEmpty())
+        emit changed();
+}
+
+int Theme::radius() const {
+    // Hyprland's rounding, or sharp corners under an Omarchy theme without it.
+    if (!m_hyprctl.isEmpty() || !m_colors.isEmpty())
+        return m_radius;
+    return m_system.radius;
 }
 
 Theme::~Theme() {
@@ -169,15 +226,21 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
 QColor Theme::color(const QString &key) const {
     if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
         return *it;
-    return fallbackColors().value(key, fallbackColors().value("foreground"));
+    if (m_colors.isEmpty() && key == "accent" && m_system.accent.isValid())
+        return m_system.accent;
+    const QHash<QString, QColor> &fallback = m_colors.isEmpty() && m_system.light ? lightFallbackColors() : fallbackColors();
+    return fallback.value(key, fallback.value("foreground"));
 }
 
 QVariantMap Theme::colors() const {
     QVariantMap colors;
-    for (auto it = fallbackColors().begin(); it != fallbackColors().end(); ++it)
+    const QHash<QString, QColor> &fallback = m_colors.isEmpty() && m_system.light ? lightFallbackColors() : fallbackColors();
+    for (auto it = fallback.begin(); it != fallback.end(); ++it)
         colors.insert(it.key(), it.value());
     for (auto it = m_colors.begin(); it != m_colors.end(); ++it)
         colors.insert(it.key(), it.value());
+    if (m_colors.isEmpty() && m_system.accent.isValid())
+        colors.insert("accent", m_system.accent);
     return colors;
 }
 

@@ -258,6 +258,44 @@ private slots:
         QVERIFY(theme.light());
     }
 
+    void themeFollowsTheDesktopWithoutOmarchy() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QSignalSpy changed(&theme, &Theme::changed);
+        theme.setSystemLook({true, QColor("#005fb8"), 4});
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(theme.light());
+        QCOMPARE(theme.accent(), QColor("#005fb8"));
+        QCOMPARE(theme.accentForeground(), QColor("white"));
+        QCOMPARE(theme.colors().value("accent").value<QColor>(), QColor("#005fb8"));
+        QVERIFY(theme.background().lightness() > 200);
+        QVERIFY(theme.foreground().lightness() < 60);
+        QCOMPARE(theme.radius(), 4);
+
+        // Dark, and a desktop with no accent of its own: Lumen's yellow.
+        theme.setSystemLook({false, QColor(), 4});
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QVERIFY(theme.background().lightness() < 40);
+        // The same look again changes nothing.
+        theme.setSystemLook({false, QColor(), 4});
+        QCOMPARE(changed.count(), 2);
+    }
+
+    void anOmarchyThemeWinsOverTheDesktop() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\nbackground = \"#101010\"\n"));
+        Theme theme(dir.path());
+        QSignalSpy changed(&theme, &Theme::changed);
+        theme.setSystemLook({true, QColor("#005fb8"), 4});
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(theme.accent(), QColor("#112233"));
+        QVERIFY(!theme.light());
+        QCOMPARE(theme.radius(), 0);
+    }
+
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
 #ifdef Q_OS_WIN
         QSKIP("Hyprland, and this test's bash hyprctl, are Unix-only");
