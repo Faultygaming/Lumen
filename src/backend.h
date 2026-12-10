@@ -65,6 +65,8 @@ class Backend : public QObject {
     // new version is installed for the next start, "available" when it can
     // only be downloaded by hand, otherwise empty.
     Q_PROPERTY(bool canUpdate READ canUpdate CONSTANT)
+    // False where Lumen only says a new version is out (Windows for now).
+    Q_PROPERTY(bool updateInstalls READ updateInstalls CONSTANT)
     Q_PROPERTY(bool autoUpdate READ autoUpdate WRITE setAutoUpdate NOTIFY updateChanged)
     Q_PROPERTY(QString updateState READ updateState NOTIFY updateChanged)
     Q_PROPERTY(QString updateVersion READ updateVersion NOTIFY updateChanged)
@@ -119,6 +121,7 @@ public:
     bool canRedo() const { return !m_redo.isEmpty(); }
     bool startAtLogin() const;
     bool canUpdate() const { return bool(m_options.updater); }
+    bool updateInstalls() const { return m_options.updater && m_options.updater->installs(); }
     bool autoUpdate() const { return m_doc.autoUpdate; }
     void setAutoUpdate(bool on);
     QString updateState() const;

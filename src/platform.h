@@ -5,6 +5,7 @@
 #include <QString>
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QObject;
 class ScreenSource;
@@ -78,6 +79,17 @@ QColor systemAccent();
 // Where Screen glow's pictures come from, or null where Lumen can't capture
 // the screen.
 std::unique_ptr<ScreenSource> screenSource();
+
+// How this build of Lumen hears of new versions: the end of its release
+// file's name (after "Lumen-<version>"), and the file an update replaces, or
+// none where Lumen only says a new version is out. Nothing where Lumen
+// doesn't update itself (a distro package, a build from source): the way it
+// was installed updates it.
+struct UpdateTarget {
+    QString assetSuffix;
+    QString replace;
+};
+std::optional<UpdateTarget> updateTarget();
 
 // Calls ended once when the session ends: SIGTERM or SIGINT on Linux,
 // logoff or shutdown on Windows. On Windows the process is stopped as soon as

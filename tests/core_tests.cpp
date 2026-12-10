@@ -60,7 +60,7 @@ QByteArray sumsFor(const QString &version, const QByteArray &image) {
 Updater::Options updaterOptions(const QString &base, const QString &appImage, const QString &version) {
     Updater::Options options;
     options.releases = QUrl(base + "/r");
-    options.appImage = appImage;
+    options.target = appImage;
     options.version = version;
     options.firstDelayMs = 60 * 60 * 1000; // never during a test
     return options;
@@ -1083,6 +1083,11 @@ private slots:
         QCOMPARE(release->file, QString("Lumen-0.10.0-x86_64.AppImage"));
         QCOMPARE(release->sha256, QByteArray(64, 'c'));
         QVERIFY(!Updater::pick("nothing here\n"));
+        // The Windows installer's line, for the Windows build.
+        const std::optional<Updater::Release> setup = Updater::pick(sums, "-windows-x86_64-setup.exe");
+        QVERIFY(setup);
+        QCOMPARE(setup->file, QString("Lumen-0.4.1-windows-x86_64-setup.exe"));
+        QCOMPARE(setup->sha256, QByteArray(64, 'b'));
         QVERIFY(Updater::compare("0.10.0", "0.9.9") > 0);
         QVERIFY(Updater::compare("0.4", "0.4.0") == 0);
         QVERIFY(Updater::compare("0.4.0", "0.4.1") < 0);
@@ -1153,6 +1158,33 @@ private slots:
         }
         QCOMPARE(readFile(path), QByteArray("old"));
         QVERIFY(!http.requested().join(' ').contains(".AppImage"));
+    }
+
+    void updaterOnlyTellsWhereItDoesntInstall() {
+        FakeHttpServer http;
+        http.answer("/r/latest/download/SHA256SUMS",
+                    {200, sumsFor("0.5.0", "appimage") + QByteArray(64, 'e') + "  Lumen-0.5.0-windows-x86_64-setup.exe\n", {}});
+        Updater::Options options = updaterOptions(http.url(), QString(), "0.4.0");
+        options.assetSuffix = "-windows-x86_64-setup.exe";
+        Updater updater(options);
+        QVERIFY(!updater.installs());
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::Available);
+        QVERIFY(updater.available());
+        QCOMPARE(updater.newVersion(), QString("0.5.0"));
+        QCOMPARE(updater.releasePage().path(), QString("/r/tag/v0.5.0"));
+        // Nothing but the sums was fetched.
+        QCOMPARE(http.requested(), QStringList{"/r/latest/download/SHA256SUMS"});
+        // A Backend shows it as a download to open.
+        Backend::Options backendOptions;
+        backendOptions.connectNow = false;
+        backendOptions.screenSource = [] { return std::unique_ptr<ScreenSource>(); };
+        backendOptions.updater = std::make_shared<Updater>(options);
+        Backend backend(backendOptions);
+        QVERIFY(backend.canUpdate());
+        QVERIFY(!backend.updateInstalls());
+        runCheck(*backendOptions.updater);
+        QCOMPARE(backend.updateState(), QString("available"));
     }
 
     void updaterOnlyTellsWhenItCantReplace() {

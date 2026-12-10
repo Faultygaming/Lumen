@@ -2,6 +2,8 @@
 
 #include "platform.h"
 
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QObject>
 #include <QPalette>
@@ -114,6 +116,16 @@ QColor Platform::systemAccent() {
 
 // Capturing the screen on Windows (Windows.Graphics.Capture or DXGI desktop
 // duplication) isn't built yet.
+// A Lumen the installer put in place (its uninstaller sits beside it) says
+// when a new installer is out, and leaves running it to the user: an
+// installer Lumen downloaded itself would skip SmartScreen, so that waits for
+// signed builds. A zip or a build from source says nothing.
+std::optional<Platform::UpdateTarget> Platform::updateTarget() {
+    if (!QFileInfo::exists(QCoreApplication::applicationDirPath() + "/unins000.exe"))
+        return std::nullopt;
+    return UpdateTarget{"-windows-x86_64-setup.exe", {}};
+}
+
 std::unique_ptr<ScreenSource> Platform::screenSource() { return nullptr; }
 
 void Platform::watchSessionEnd(QObject *parent, std::function<void()> ended) {

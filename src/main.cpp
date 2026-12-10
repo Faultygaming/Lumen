@@ -50,7 +50,7 @@ const char *Usage = "Usage: lumen [--background] [--demo]\n"
                     "  on | off | toggle   turn the lights on or off\n"
                     "  quit                hand the lights back to the devices and stop\n"
                     "\n"
-                    "  update              install the newest release now (the AppImage only)\n";
+                    "  update              check for a new release now, and install it (the AppImage)\n";
 
 void print(const QString &text, FILE *stream = stdout) {
     std::fputs(qPrintable(text), stream);
@@ -60,9 +60,10 @@ void print(const QString &text, FILE *stream = stdout) {
 // The AppImage being run, which an update replaces; empty for any other build.
 QString appImagePath() { return qEnvironmentVariable("APPIMAGE"); }
 
-Updater::Options updaterOptions(const QString &appImage) {
+Updater::Options updaterOptions(const Platform::UpdateTarget &target) {
     Updater::Options options;
-    options.appImage = appImage;
+    options.assetSuffix = target.assetSuffix;
+    options.target = target.replace;
     options.version = Version;
     // Another releases page, to try an update against a local server.
     if (const QString url = qEnvironmentVariable("LUMEN_UPDATE_URL"); !url.isEmpty())
@@ -72,12 +73,12 @@ Updater::Options updaterOptions(const QString &appImage) {
 
 // `lumen update`: one check and install, without the window or OpenRGB.
 int runUpdate() {
-    const QString appImage = appImagePath();
-    if (appImage.isEmpty()) {
-        print("lumen update: only the AppImage updates itself. Update Lumen the way you installed it.\n", stderr);
+    const std::optional<Platform::UpdateTarget> target = Platform::updateTarget();
+    if (!target) {
+        print("lumen update: this Lumen doesn't update itself. Update it the way you installed it.\n", stderr);
         return 1;
     }
-    Updater updater(updaterOptions(appImage));
+    Updater updater(updaterOptions(*target));
     QObject::connect(&updater, &Updater::finished, QCoreApplication::instance(), &QCoreApplication::quit);
     QTimer::singleShot(0, &updater, &Updater::check);
     QCoreApplication::exec();
@@ -89,8 +90,13 @@ int runUpdate() {
         print(QString("Lumen %1 is the newest release.\n").arg(Version));
         return 0;
     case Updater::State::Available:
+        if (!updater.installs()) {
+            print(QString("Lumen %1 is out. Download it from %2\n")
+                      .arg(updater.newVersion(), updater.releasePage().toString()));
+            return 0;
+        }
         print(QString("Lumen %1 is out, but %2 can't be replaced%3. Download it from %4\n")
-                  .arg(updater.newVersion(), appImage,
+                  .arg(updater.newVersion(), updater.target(),
                        updater.error().isEmpty() ? QString() : " (" + updater.error() + ")",
                        updater.releasePage().toString()),
               stderr);
@@ -245,8 +251,8 @@ int runApp(int argc, char *argv[]) {
         if (options.autostart->enabled() && options.autostart->stale())
             options.autostart->setEnabled(true);
         options.openrgb = Platform::openRgbProgram();
-        if (!appImage.isEmpty())
-            options.updater = std::make_shared<Updater>(updaterOptions(appImage));
+        if (const std::optional<Platform::UpdateTarget> target = Platform::updateTarget())
+            options.updater = std::make_shared<Updater>(updaterOptions(*target));
     }
     Backend backend(options);
     backend.setPalette(palette(theme));

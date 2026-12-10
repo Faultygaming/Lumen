@@ -9,8 +9,10 @@
 // open, and the next start is the new version. Where the folder can't be
 // written, it only says a new version exists.
 //
-// Only an AppImage updates itself; a distro package or a build from source is
-// updated the way it was installed, so main.cpp makes no Updater for those.
+// Only an AppImage updates itself. The Windows installer's Lumen only says a
+// new version is out (no file to replace). A distro package or a build from
+// source is updated the way it was installed, so it gets no Updater (see
+// Platform::updateTarget).
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -32,8 +34,11 @@ public:
         // The releases page; latest/download/<file> and download/v<x>/<file>
         // are under it.
         QUrl releases = QUrl("https://github.com/Faultygaming/Lumen/releases");
-        // The AppImage to replace (normally $APPIMAGE).
-        QString appImage;
+        // The end of the release file's name after "Lumen-<version>".
+        QString assetSuffix = "-x86_64.AppImage";
+        // The file to replace (normally $APPIMAGE); empty only says a new
+        // version is out.
+        QString target;
         // The running version.
         QString version;
         // How long after start the first automatic check waits, and the time
@@ -62,9 +67,9 @@ public:
     explicit Updater(const Options &options, QObject *parent = nullptr);
     ~Updater() override;
 
-    // The AppImage's line in a SHA256SUMS file (sha256sum's format); none when
-    // there's no well-formed one.
-    static std::optional<Release> pick(const QByteArray &sums);
+    // The newest line for files ending in assetSuffix in a SHA256SUMS file
+    // (sha256sum's format); none when there's no well-formed one.
+    static std::optional<Release> pick(const QByteArray &sums, const QString &assetSuffix = "-x86_64.AppImage");
     // Compares dotted version numbers: <0, 0 or >0.
     static int compare(const QString &a, const QString &b);
 
@@ -79,11 +84,13 @@ public:
     // This run has put a new version in the file; stays true through later
     // checks, failed ones included.
     bool installed() const { return m_installedNew; }
-    // A newer version is out, but this AppImage can't be replaced.
+    // A newer version is out, but this Lumen doesn't (or can't) install it.
     bool available() const { return m_available && !m_installedNew; }
     QString newVersion() const { return m_release ? m_release->version : QString(); }
     QString error() const { return m_error; }
-    QString appImage() const { return m_options.appImage; }
+    QString target() const { return m_options.target; }
+    // Installs updates, rather than only saying they're out.
+    bool installs() const { return !m_options.target.isEmpty(); }
     QUrl releasePage() const;
 
 signals:

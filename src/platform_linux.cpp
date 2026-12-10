@@ -41,6 +41,15 @@ std::unique_ptr<Autostart> Platform::autostart(const QString &executable) {
 // The settings portal's accent (GNOME 47+, KDE) is plan step L3's later part.
 QColor Platform::systemAccent() { return {}; }
 
+// Only the AppImage updates itself: it is one file, and the AppImage runtime
+// names it in $APPIMAGE.
+std::optional<Platform::UpdateTarget> Platform::updateTarget() {
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    if (appImage.isEmpty())
+        return std::nullopt;
+    return UpdateTarget{"-x86_64.AppImage", appImage};
+}
+
 std::unique_ptr<ScreenSource> Platform::screenSource() { return std::make_unique<ScreenCast>(); }
 
 void Platform::watchSessionEnd(QObject *parent, std::function<void()> ended) {

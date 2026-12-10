@@ -30,9 +30,9 @@ Updater::~Updater() {
         m_file->cancelWriting();
 }
 
-std::optional<Updater::Release> Updater::pick(const QByteArray &sums) {
-    static const QRegularExpression line(
-        QStringLiteral("^([0-9a-fA-F]{64}) [ *](Lumen-([0-9]+(?:\\.[0-9]+){1,3})-x86_64\\.AppImage)$"));
+std::optional<Updater::Release> Updater::pick(const QByteArray &sums, const QString &assetSuffix) {
+    const QRegularExpression line("^([0-9a-fA-F]{64}) [ *](Lumen-([0-9]+(?:\\.[0-9]+){1,3})"
+                                  + QRegularExpression::escape(assetSuffix) + ")$");
     std::optional<Release> best;
     for (const QByteArray &raw : sums.split('\n')) {
         const QRegularExpressionMatch m = line.match(QString::fromUtf8(raw).trimmed());
@@ -109,15 +109,14 @@ void Updater::onSums(QNetworkReply *reply) {
         emit finished();
         return;
     }
-    const std::optional<Release> release = pick(reply->readAll());
+    const std::optional<Release> release = pick(reply->readAll(), m_options.assetSuffix);
     if (!release || compare(release->version, m_installed.isEmpty() ? m_options.version : m_installed) <= 0) {
         setState(m_installedNew ? State::Ready : State::UpToDate);
         emit finished();
         return;
     }
     m_release = release;
-    const QString folder = QFileInfo(m_options.appImage).absolutePath();
-    if (!QFileInfo(folder).isWritable()) {
+    if (!installs() || !QFileInfo(QFileInfo(m_options.target).absolutePath()).isWritable()) {
         m_available = true;
         setState(State::Available);
         emit finished();
@@ -130,7 +129,7 @@ void Updater::download() {
     // QSaveFile writes beside the AppImage and renames over it on commit, so
     // the running file is never written into, and a failed download leaves
     // it as it was.
-    m_file = std::make_unique<QSaveFile>(m_options.appImage);
+    m_file = std::make_unique<QSaveFile>(m_options.target);
     m_file->setDirectWriteFallback(false);
     if (!m_file->open(QIODevice::WriteOnly)) {
         const QString why = m_file->errorString();
@@ -175,7 +174,7 @@ void Updater::onDownloaded(QNetworkReply *reply) {
         emit finished();
         return;
     }
-    const QFile::Permissions permissions = QFileInfo(m_options.appImage).permissions();
+    const QFile::Permissions permissions = QFileInfo(m_options.target).permissions();
     if (!file->commit()) {
         setState(State::Failed, file->errorString());
         emit finished();
@@ -183,7 +182,7 @@ void Updater::onDownloaded(QNetworkReply *reply) {
     }
     // QSaveFile keeps the old file's permissions; whatever they were, the
     // owner must be able to run it.
-    QFile::setPermissions(m_options.appImage, permissions | QFile::ExeOwner | QFile::ExeUser | QFile::ReadOwner
+    QFile::setPermissions(m_options.target, permissions | QFile::ExeOwner | QFile::ExeUser | QFile::ReadOwner
                                                   | QFile::ReadUser | QFile::WriteOwner | QFile::WriteUser);
     m_installed = m_release->version;
     m_installedNew = true;

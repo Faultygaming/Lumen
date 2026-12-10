@@ -265,10 +265,11 @@ Rectangle {
                 }
                 MenuItem {
                     objectName: "autoUpdateItem"
-                    text: qsTr("Update automatically")
+                    text: backend.updateInstalls ? qsTr("Update automatically") : qsTr("Check for updates")
                     checkable: true
                     checked: backend.autoUpdate
-                    // Only the AppImage updates itself.
+                    // Only the AppImage updates itself; the Windows installer's
+                    // Lumen only checks.
                     visible: backend.canUpdate
                     height: visible ? implicitHeight : 0
                     onTriggered: backend.autoUpdate = checked
