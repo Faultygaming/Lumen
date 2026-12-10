@@ -62,7 +62,13 @@ jobs:
           # It may upgrade the preinstalled copy in place rather than use /DIR.
           $iscc = @("$dir\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } |
                   Where-Object { (Get-Item $_).VersionInfo.FileVersion -like '6.7.3*' } | Select-Object -First 1
-          if (-not $iscc) { "::error title=Inno Setup::no ISCC.exe 6.7.3 after installing it"; exit 1 }
+          if (-not $iscc) {
+            $found = @(Get-ChildItem -Path $dir, "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6", "$env:LOCALAPPDATA\Programs\Inno Setup 6" -Filter ISCC.exe -ErrorAction SilentlyContinue |
+                       ForEach-Object { "$($_.FullName) [$($_.VersionInfo.FileVersion)]" }) -join '; '
+            $log = (Get-Content "$env:RUNNER_TEMP\innosetup.log" -Tail 8 -ErrorAction SilentlyContinue) -join ' / '
+            "::error title=Inno Setup::no ISCC.exe 6.7.3 after installing it. Found: $found. Log: $log"
+            exit 1
+          }
           "::notice title=Inno Setup::$iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
           "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 

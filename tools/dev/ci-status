@@ -27,7 +27,7 @@ done
     jobs="$(api "actions/runs/$run/jobs?per_page=50")"
     jq -r '.jobs[] | "  \(.name): \(.status) \(.conclusion // "")"' <<<"$jobs"
     for job in $(jq -r '.jobs[] | select(.conclusion == "failure") | .id' <<<"$jobs"); do
-      api "check-runs/$job/annotations" | jq -r '.[] | select(.annotation_level == "failure") | "    \(.title // ""): \(.message)"'
+      api "check-runs/$job/annotations" | jq -r '.[] | select(.annotation_level != "warning") | "    \(.annotation_level) \(.title // ""): \(.message)"'
     done
   done
 } >"$LOG" 2>&1
