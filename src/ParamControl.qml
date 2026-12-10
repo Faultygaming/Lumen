@@ -24,8 +24,11 @@ ColumnLayout {
         }
         Label {
             visible: control.param.type !== "color"
-            text: control.param.type === "angle" ? qsTr("%1°").arg(Number(control.value).toLocaleString(Qt.locale(), 'f', 0))
-                                                 : Number(control.value).toLocaleString(Qt.locale(), 'f', 0)
+            readonly property string number: Number(control.value).toLocaleString(Qt.locale(), 'f', 0)
+            text: control.param.type === "angle" ? qsTr("%1°").arg(number)
+                  : control.param.unit === "ms" ? qsTr("%1 ms").arg(number)
+                  : control.param.unit === "%" ? qsTr("%1%").arg(number)
+                  : number
             color: Qt.alpha(theme.foreground, 0.62)
             font.features: { "tnum": 1 }
         }

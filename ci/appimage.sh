@@ -23,7 +23,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 # Build tools, what Qt's binaries link against, and a font for the window tests.
 apt-get install -y -qq --no-install-recommends \
-    build-essential git file curl ca-certificates python3-pip \
+    build-essential git file curl ca-certificates python3-pip pkg-config libpipewire-0.3-dev \
     libgl1-mesa-dev libegl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libfreetype6 \
     libglib2.0-0 libdbus-1-3 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
@@ -87,6 +87,10 @@ echo "# Emptied by ci/appimage.sh: Lumen uses its own theme." >"$appdir/apprun-h
 for dir in platforms/libqwayland.so wayland-shell-integration; do
     [ -e "$appdir/usr/plugins/$dir" ] || { echo "missing from the AppImage: $dir"; exit 1; }
 done
+# Screen glow loads the system's PipeWire, which must match its daemon.
+if find "$appdir" -name 'libpipewire*' | grep -q .; then
+    echo "libpipewire must not be bundled"; exit 1
+fi
 ./linuxdeploy --appdir "$appdir" --output appimage >>"$work/linuxdeploy.log" 2>&1 \
     || { tail -20 "$work/linuxdeploy.log"; exit 1; }
 

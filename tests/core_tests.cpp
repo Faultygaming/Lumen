@@ -10,6 +10,8 @@
 #include <QtTest>
 #include <cmath>
 
+#include "screenfeed.h"
+#include "fakescreen.h"
 #include "backend.h"
 #include "connection.h"
 #include "effects.h"
@@ -53,10 +55,19 @@ quint16 freePort() {
     return server.serverPort();
 }
 
+// The fake screen source the last backend made, for tests that drive it.
+FakeScreenSource *lastScreen = nullptr;
+
 Backend::Options options(quint16 port, const QString &config = {}) {
     Backend::Options o;
     o.port = port;
     o.configPath = config;
+    // Tests never capture the real screen.
+    o.screenSource = [] {
+        auto source = std::make_unique<FakeScreenSource>();
+        lastScreen = source.get();
+        return source;
+    };
     return o;
 }
 
@@ -282,6 +293,151 @@ private slots:
     }
 
     // --- Layout --------------------------------------------------------
+
+    // --- Screen glow ---------------------------------------------------
+
+    void screenFramesShrinkToAGrid() {
+        // 128 x 72, left half red and right half blue, in both byte orders.
+        const int w = 128, h = 72, stride = w * 4 + 16;
+        QByteArray bgrx(stride * h, 0), rgbx(stride * h, 0);
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const bool left = x < w / 2;
+                uchar *b = reinterpret_cast<uchar *>(bgrx.data()) + y * stride + x * 4;
+                uchar *r = reinterpret_cast<uchar *>(rgbx.data()) + y * stride + x * 4;
+                b[0] = left ? 0 : 255; b[2] = left ? 255 : 0;
+                r[0] = left ? 255 : 0; r[2] = left ? 0 : 255;
+            }
+        }
+        for (const auto &[data, order] : {std::pair{bgrx, ScreenGrid::Bgrx}, std::pair{rgbx, ScreenGrid::Rgbx}}) {
+            const ScreenGrid grid = ScreenGrid::shrink(reinterpret_cast<const uchar *>(data.constData()), w, h, stride, order);
+            QCOMPARE(grid.width, ScreenGrid::Width);
+            QCOMPARE(grid.height, ScreenGrid::Height);
+            const Rgb left = grid.colors[5 * grid.width + 3], right = grid.colors[5 * grid.width + grid.width - 4];
+            QCOMPARE(left.r, 1.f);
+            QCOMPARE(left.b, 0.f);
+            QCOMPARE(right.r, 0.f);
+            QCOMPARE(right.b, 1.f);
+        }
+        QVERIFY(ScreenGrid::shrink(nullptr, w, h, stride, ScreenGrid::Bgrx).isEmpty());
+        QVERIFY(ScreenGrid::shrink(reinterpret_cast<const uchar *>(bgrx.constData()), w, h, w, ScreenGrid::Bgrx).isEmpty());
+    }
+
+    void screenGlowCarriesTheScreenOutward() {
+        // A 2 x 2 screen: red and green on top, blue and white below.
+        ScreenGrid grid;
+        grid.width = 2;
+        grid.height = 2;
+        grid.colors = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 1}};
+        ScreenFeed &feed = ScreenFeed::instance();
+        feed.clear();
+        feed.setSmoothing(0);
+        feed.push(grid);
+        feed.setFrame(QRectF(0.6, 0.3, 0.4, 0.4)); // x 0.6-1.0, y 0.3-0.7
+        auto effect = Effects::make("screen");
+        effect->configure(Effects::sanitize("screen", {{"saturation", 0}, {"floor", 0}, {"reach", 10}}), {});
+        const auto near = [](const Rgb &c, float r, float g, float b) {
+            return std::abs(c.r - r) < 0.05f && std::abs(c.g - g) < 0.05f && std::abs(c.b - b) < 0.05f;
+        };
+        // Beside the top half of the left edge, far or near: red. Above the
+        // right half: green. A corner takes the corner. Inside, the spot.
+        QVERIFY(near(effect->sample(0.1f, 0.35f, 0, 0), 1, 0, 0));
+        QVERIFY(near(effect->sample(0.55f, 0.35f, 0, 0), 1, 0, 0));
+        QVERIFY(near(effect->sample(0.95f, 0.05f, 0, 0), 0, 1, 0));
+        QVERIFY(near(effect->sample(1.5f, 0.95f, 0, 0), 1, 1, 1));
+        QVERIFY(near(effect->sample(0.62f, 0.68f, 0, 0), 0, 0, 1));
+        // The floor lifts black.
+        grid.colors = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+        feed.push(grid);
+        effect->configure(Effects::sanitize("screen", {{"saturation", 0}, {"floor", 20}}), {});
+        QVERIFY(near(effect->sample(0.1f, 0.5f, 0, 0), 0.2f, 0.2f, 0.2f));
+        // Nothing captured: the stand-in picture, never black.
+        feed.clear();
+        QVERIFY(!feed.live());
+        const Rgb standIn = effect->sample(0.8f, 0.4f, 0, 0);
+        QVERIFY(standIn.r + standIn.g + standIn.b > 0.6f);
+    }
+
+    void screenGlowEasesIntoChanges() {
+        ScreenGrid black, white;
+        black.width = white.width = 1;
+        black.height = white.height = 1;
+        black.colors = {{0, 0, 0}};
+        white.colors = {{1, 1, 1}};
+        ScreenFeed &feed = ScreenFeed::instance();
+        feed.clear();
+        feed.setSmoothing(10000);
+        feed.push(black);
+        feed.push(white);
+        QVERIFY(feed.live()->colors[0].r < 0.1f);
+        feed.setSmoothing(0);
+        feed.push(white);
+        QCOMPARE(feed.live()->colors[0].r, 1.f);
+        feed.clear();
+    }
+
+    void screenIsCapturedOnlyWhileScreenGlowPlays() {
+        QTemporaryDir dir;
+        const QString config = dir.filePath("lumen.json");
+        {
+            Backend backend(options(freePort(), config));
+            FakeScreenSource *screen = lastScreen;
+            QVERIFY(screen);
+            QCOMPARE(backend.screenState(), QString("off"));
+            backend.selectEffect("screen");
+            QCOMPARE(screen->starts, 1);
+            QCOMPARE(screen->lastToken, QString());
+            QCOMPARE(backend.screenState(), QString("asking"));
+
+            // A token for next time is kept; frames reach the effect.
+            screen->handOutToken("token-1");
+            ScreenGrid grid;
+            grid.width = grid.height = 1;
+            grid.colors = {{0, 1, 0}};
+            screen->goLive(grid);
+            QCOMPARE(backend.screenState(), QString("live"));
+            QVERIFY(ScreenFeed::instance().live());
+
+            // Lights off, or another effect, stops capturing and drops the picture.
+            backend.setLightsOn(false);
+            QCOMPARE(backend.screenState(), QString("off"));
+            QVERIFY(!ScreenFeed::instance().live());
+            backend.setLightsOn(true);
+            QCOMPARE(screen->starts, 2);
+            QCOMPARE(screen->lastToken, QString("token-1"));
+            backend.selectEffect("fire");
+            QCOMPARE(backend.screenState(), QString("off"));
+
+            // A refusal is reported; choosing again forgets the token.
+            backend.selectEffect("screen");
+            screen->refuse();
+            QCOMPARE(backend.screenState(), QString("refused"));
+            QVERIFY(!backend.screenDetail().isEmpty());
+            backend.chooseScreen();
+            QCOMPARE(screen->lastToken, QString());
+            screen->handOutToken("token-2");
+
+            // The frame moves and sizes like a piece, one step to undo.
+            const QVariantMap before = backend.screenFrame();
+            backend.moveScreen(40, 30);
+            backend.resizeScreen(80, 45);
+            QCOMPARE(backend.screenFrame().value("x").toDouble(), 40.0);
+            QCOMPARE(backend.screenFrame().value("w").toDouble(), 80.0);
+            const QRectF frame = ScreenFeed::instance().frame();
+            QVERIFY(std::abs(frame.x() - 0.0) < 1e-6 && std::abs(frame.width() - 0.4) < 1e-6);
+            backend.undo();
+            backend.undo();
+            QCOMPARE(backend.screenFrame(), before);
+            backend.redo();
+            QCOMPARE(backend.screenFrame().value("x").toDouble(), 40.0);
+            backend.shutdown();
+        }
+        // The frame and the token are saved; the next run starts with the token.
+        Backend again(options(freePort(), config));
+        QCOMPARE(again.screenFrame().value("x").toDouble(), 40.0);
+        QCOMPARE(lastScreen->starts, 1);
+        QCOMPARE(lastScreen->lastToken, QString("token-2"));
+    }
 
     void piecesLayOutEveryLed() {
         for (const auto shape : {Piece::Strip, Piece::Ring, Piece::Grid, Piece::Dot}) {

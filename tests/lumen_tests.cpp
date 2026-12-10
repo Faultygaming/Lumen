@@ -15,6 +15,7 @@
 #include <QtQuickTest/quicktest.h>
 #include <QtTest>
 
+#include "fakescreen.h"
 #include "backend.h"
 #include "fakeopenrgb.h"
 #include "paintitems.h"
@@ -180,6 +181,8 @@ struct Window {
     explicit Window(bool withServer) {
         QCoreApplication::installTranslator(&translator);
         Backend::Options options;
+        // Tests never capture the real screen.
+        options.screenSource = [] { return std::make_unique<FakeScreenSource>(); };
         if (withServer) {
             fake.setDevices(FakeOpenRgbServer::demoDevices());
             fake.listen();
@@ -582,6 +585,33 @@ private slots:
             QMetaObject::invokeMethod(menu, "close");
             QTRY_VERIFY(!menu->property("visible").toBool());
         }
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void screenFrameIsDraggedOnTheCanvas() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        Backend &backend = *w.backend;
+        auto *frame = w.find("monitorFrame");
+        QVERIFY(frame);
+        QVERIFY(!frame->isVisible());
+        backend.selectEffect("screen");
+        QTRY_VERIFY(frame->isVisible());
+        auto *message = w.find("screenMessage");
+        QVERIFY(message && message->isVisible());
+        QVERIFY(message->property("text").toString().contains("Waiting"));
+        QVERIFY(!w.find("chooseScreen")->isVisible());
+
+        auto *canvas = w.find("canvasArea");
+        const double unit = canvas->width() / Layout::CanvasWidth;
+        const double startX = backend.screenFrame().value("x").toDouble();
+        const QPoint grab = w.at(frame, 0.3, 0.3);
+        w.drag(grab, grab + QPoint(-30, 10));
+        QVERIFY(std::abs(backend.screenFrame().value("x").toDouble() - (startX - 30 / unit)) < 1);
+        QTest::keyClick(w.window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(backend.screenFrame().value("x").toDouble(), startX);
+
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 

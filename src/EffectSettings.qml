@@ -47,6 +47,52 @@ Item {
                 color: Qt.alpha(theme.foreground, 0.62)
             }
 
+            // Screen glow: how sharing the screen is going, in words, and a
+            // way to pick the screen again.
+            ColumnLayout {
+                id: screenStatus
+                objectName: "screenStatus"
+                visible: backend.effect === "screen"
+                Layout.fillWidth: true
+                spacing: 8
+
+                readonly property string sharing: backend.screenState
+                Label {
+                    objectName: "screenMessage"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: screenStatus.sharing === "refused" || screenStatus.sharing === "unavailable" || screenStatus.sharing === "failed"
+                           ? (theme.colors.red || theme.foreground) : theme.foreground
+                    text: {
+                        switch (screenStatus.sharing) {
+                        case "asking": return qsTr("Waiting for the desktop to share your screen. Pick a screen if it asks.")
+                        case "live": return qsTr("Following your screen.")
+                        case "refused": return qsTr("No screen was picked, so the canvas shows a stand-in picture.")
+                        case "unavailable": return qsTr("This desktop can't share its screen with Lumen. It needs xdg-desktop-portal with screen sharing, and PipeWire.")
+                        case "failed": return qsTr("Sharing the screen stopped: %1").arg(backend.screenDetail)
+                        default: return backend.demo ? qsTr("The demo shows a stand-in picture instead of your screen.")
+                                      : backend.lightsOn ? qsTr("Not sharing the screen.")
+                                                         : qsTr("Turn the lights on to follow the screen.")
+                        }
+                    }
+                }
+                Button {
+                    objectName: "chooseScreen"
+                    visible: screenStatus.sharing === "live" || screenStatus.sharing === "refused" || screenStatus.sharing === "failed"
+                    Layout.fillWidth: true
+                    text: screenStatus.sharing === "live" ? qsTr("Choose another screen") : qsTr("Choose a screen")
+                    Material.roundedScale: theme.radius
+                    onClicked: backend.chooseScreen()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 12
+                    color: Qt.alpha(theme.foreground, 0.62)
+                    text: qsTr("Move the screen frame on the canvas to where your monitor is. The picture stays on this computer and is never saved.")
+                }
+            }
+
             Repeater {
                 model: backend.effectParams
                 ParamControl {

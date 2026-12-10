@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # The one version number: --version, the release tag and the packages read it.
-project(lumen VERSION 0.1.0 LANGUAGES CXX)
+project(lumen VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,12 @@ target_include_directories(lumen_core PUBLIC src)
 target_link_libraries(lumen_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_options(lumen_core PUBLIC -Wall -Wextra)
+# Screen glow reads the screen through PipeWire, loaded at run time, so
+# only its headers are needed here (as system headers: their warnings aren't
+# ours) and Lumen still runs where PipeWire is missing.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
+target_include_directories(lumen_core SYSTEM PRIVATE ${PIPEWIRE_INCLUDE_DIRS})
 
 add_executable(lumen src/main.cpp src/resources.qrc)
 target_link_libraries(lumen PRIVATE lumen_core)
@@ -29,11 +35,11 @@ target_compile_definitions(lumen PRIVATE LUMEN_VERSION="${PROJECT_VERSION}")
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-add_executable(lumen_tests tests/lumen_tests.cpp src/resources.qrc)
+add_executable(lumen_tests tests/lumen_tests.cpp tests/fakescreen.h src/resources.qrc)
 target_link_libraries(lumen_tests PRIVATE lumen_core Qt6::Test Qt6::QuickTest)
 add_test(NAME lumen_tests COMMAND lumen_tests)
 set_tests_properties(lumen_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
-add_executable(core_tests tests/core_tests.cpp)
+add_executable(core_tests tests/core_tests.cpp tests/fakescreen.h)
 target_link_libraries(core_tests PRIVATE lumen_core Qt6::Test)
 add_test(NAME core_tests COMMAND core_tests)
 set_tests_properties(core_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

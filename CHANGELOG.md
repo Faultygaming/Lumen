@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- **Screen glow**, a new effect: the picture on your monitor carried out onto the lights around it. Place the screen frame on the canvas where your monitor sits. The desktop asks once which screen to share and remembers the answer.
+- Settings in milliseconds or percent now show their unit.
+- Fixed: the "When Lumen quits" box could show the wrong choice after you changed it. The choice itself was saved correctly.
+- Fixed: "Start with the desktop" was cut short in the ⋮ menu.
+
 ## 0.1.0
 
 The first release. Tested on Arch Linux with OpenRGB 1.1.

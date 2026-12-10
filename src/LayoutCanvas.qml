@@ -79,6 +79,14 @@ Item {
                     onTapped: backend.clearSelection()
                 }
 
+                // Screen glow's monitor, under the pieces so LEDs on or
+                // around it stay easy to grab.
+                MonitorFrame {
+                    visible: backend.effect === "screen"
+                    canvasItem: canvas
+                    unit: canvas.unit
+                }
+
                 LedCanvas {
                     anchors.fill: parent
                     source: backend

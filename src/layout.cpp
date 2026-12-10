@@ -61,6 +61,24 @@ void Document::setPiecesJson(const QJsonArray &json) {
     }
 }
 
+QJsonObject ScreenFrame::toJson() const { return {{"x", x}, {"y", y}, {"w", w}, {"h", h}}; }
+
+ScreenFrame ScreenFrame::fromJson(const QJsonObject &json) {
+    ScreenFrame f;
+    f.w = qBound(Layout::MinimumSize, json.value("w").toDouble(f.w), Layout::CanvasWidth);
+    f.h = qBound(Layout::MinimumSize, json.value("h").toDouble(f.h), Layout::CanvasHeight);
+    f.x = qBound(0.0, json.value("x").toDouble(f.x), Layout::CanvasWidth);
+    f.y = qBound(0.0, json.value("y").toDouble(f.y), Layout::CanvasHeight);
+    return f;
+}
+
+QJsonObject Document::canvasJson() const { return {{"pieces", piecesJson()}, {"screen", screen.toJson()}}; }
+
+void Document::setCanvasJson(const QJsonObject &json) {
+    setPiecesJson(json.value("pieces").toArray());
+    screen = ScreenFrame::fromJson(json.value("screen").toObject());
+}
+
 QJsonObject Document::toJson() const {
     QJsonObject paramsJson;
     for (auto it = params.begin(); it != params.end(); ++it)
@@ -74,8 +92,12 @@ QJsonObject Document::toJson() const {
             device.insert("quitMode", it->quitMode);
         devicesJson.insert(it.key(), device);
     }
-    return {{"version", 1},       {"effect", effect},          {"params", paramsJson}, {"brightness", brightness},
-            {"lightsOn", lightsOn}, {"devices", devicesJson}, {"pieces", piecesJson()}};
+    QJsonObject json{{"version", 1},       {"effect", effect},          {"params", paramsJson}, {"brightness", brightness},
+                     {"lightsOn", lightsOn}, {"devices", devicesJson}, {"pieces", piecesJson()},
+                     {"screen", screen.toJson()}};
+    if (!screenToken.isEmpty())
+        json.insert("screenToken", screenToken);
+    return json;
 }
 
 Document Document::fromJson(const QJsonObject &json) {
@@ -93,6 +115,8 @@ Document Document::fromJson(const QJsonObject &json) {
                                     device.value("quitMode").toString()});
     }
     d.setPiecesJson(json.value("pieces").toArray());
+    d.screen = ScreenFrame::fromJson(json.value("screen").toObject());
+    d.screenToken = json.value("screenToken").toString();
     return d;
 }
 

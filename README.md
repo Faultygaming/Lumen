@@ -8,7 +8,8 @@ It reaches the hardware through [OpenRGB](https://openrgb.org)'s SDK server. Whe
 
 ## Using it
 
-- **Effects**: twelve of them, each with its own settings in the right pane. *Desktop theme* uses the colors of your Omarchy theme and changes when the theme does.
+- **Effects**: thirteen of them, each with its own settings in the right pane. *Desktop theme* uses the colors of your Omarchy theme and changes when the theme does.
+- **Screen glow**: carries the picture on your monitor out onto the lights around it. Move the *Screen* frame on the canvas to where your monitor sits among the LEDs. Each LED then takes the screen color nearest to it, and LEDs inside the frame take the picture at their spot. The first time, the desktop asks which screen to share, and later runs reuse that choice; *Choose another screen* asks again. Capture runs only while Screen glow plays with the lights on. The picture is shrunk to a few dozen colors at once, and never saved or sent anywhere. It needs PipeWire and a desktop portal with screen sharing (Hyprland, GNOME and KDE all have one).
 - **Devices**: every device OpenRGB found, with a switch to let Lumen set its colors or leave it alone. Drag a device from the list onto the canvas, or tick its box to put it back where it last was.
 - **The canvas**: drag a device to move it, pull its round handle to turn it, and pull its corner to resize it. Double-click a device to flash its lights, so you can tell which one is which in the case.
 - **When Lumen quits**: each device card says what the device shows once Lumen lets go of it. By default it goes back to the effect it had before. Some controllers, such as ASUS's USB Aura, can't report that effect, so pick one of the device's own modes, keep the last colors, or turn it off.

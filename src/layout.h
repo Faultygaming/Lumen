@@ -49,6 +49,17 @@ struct DeviceSettings {
 };
 
 // Everything Lumen remembers, saved as one JSON file.
+// Where the monitor sits on the canvas, for the Screen glow effect: center
+// and size in canvas units. It has no LEDs; the effect extends the picture
+// on the screen outward from it.
+struct ScreenFrame {
+    double x = 160, y = 100, w = 112, h = 63;
+
+    QJsonObject toJson() const;
+    static ScreenFrame fromJson(const QJsonObject &json);
+    bool operator==(const ScreenFrame &other) const { return toJson() == other.toJson(); }
+};
+
 struct Document {
     QString effect = "rainbow";
     QHash<QString, QVariantMap> params;
@@ -56,11 +67,18 @@ struct Document {
     bool lightsOn = true;
     QHash<QString, DeviceSettings> devices;
     QVector<Piece> pieces;
+    ScreenFrame screen;
+    // The desktop portal's token for the screen picked last time, so the
+    // picker isn't shown again; empty asks.
+    QString screenToken;
 
     QJsonObject toJson() const;
     static Document fromJson(const QJsonObject &json);
     QJsonArray piecesJson() const;
     void setPiecesJson(const QJsonArray &json);
+    // What undo takes back: the pieces and the screen frame.
+    QJsonObject canvasJson() const;
+    void setCanvasJson(const QJsonObject &json);
 };
 
 namespace Layout {

@@ -14,6 +14,7 @@
 #include "layout.h"
 #include "openrgbclient.h"
 #include "piecemodel.h"
+#include "screensource.h"
 
 // The app's state and actions, for the window: the connection to OpenRGB,
 // the devices, the pieces on the canvas, the effect and its settings. It
@@ -47,6 +48,11 @@ class Backend : public QObject {
     Q_PROPERTY(bool demo READ demo CONSTANT)
     Q_PROPERTY(double canvasWidth READ canvasWidth CONSTANT)
     Q_PROPERTY(double canvasHeight READ canvasHeight CONSTANT)
+    // Screen glow: where the monitor sits on the canvas (x, y center, w, h),
+    // and how capturing the screen is going.
+    Q_PROPERTY(QVariantMap screenFrame READ screenFrame NOTIFY screenFrameChanged)
+    Q_PROPERTY(QString screenState READ screenState NOTIFY screenStateChanged)
+    Q_PROPERTY(QString screenDetail READ screenDetail NOTIFY screenStateChanged)
 
 public:
     struct Options {
@@ -63,6 +69,9 @@ public:
         bool demo = false;
         // Tests and look runs don't connect until asked.
         bool connectNow = true;
+        // Where Screen glow's pictures come from; empty uses the desktop
+        // portal, except in the demo, which never captures the real screen.
+        std::function<std::unique_ptr<ScreenSource>()> screenSource;
     };
 
     explicit Backend(const Options &options, QObject *parent = nullptr);
@@ -129,6 +138,12 @@ public:
     Q_INVOKABLE void removeComponent(const QString &id);
     Q_INVOKABLE void setComponentLeds(const QString &id, int leds);
 
+    // The screen frame, moved or resized like a piece, as one step to undo.
+    Q_INVOKABLE void moveScreen(double x, double y);
+    Q_INVOKABLE void resizeScreen(double w, double h);
+    // Forgets the screen picked before and shows the desktop's picker.
+    Q_INVOKABLE void chooseScreen();
+
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void quit() { emit quitRequested(); }
@@ -143,6 +158,10 @@ public:
     void shutdown();
     // What the command line's `lumen status` prints.
     QJsonObject statusJson() const;
+    QVariantMap screenFrame() const;
+    // "off", "asking", "live", "refused", "unavailable" or "failed".
+    QString screenState() const;
+    QString screenDetail() const { return m_screen ? m_screen->detail() : QString(); }
     const Document &document() const { return m_doc; }
     const Piece *piece(const QString &id) const;
     QString pieceLabel(const Piece &piece) const;
@@ -165,6 +184,8 @@ signals:
     void previewingChanged();
     void paletteChanged();
     void quitRequested();
+    void screenFrameChanged();
+    void screenStateChanged();
 
 private:
     void syncDevices();
@@ -178,10 +199,16 @@ private:
     void updatePlacement();
     // After a change to a header's components: its size on the server too.
     void componentsChanged();
-    void pushUndo(const QJsonArray &snapshot);
+    void pushUndo(const QJsonObject &snapshot);
     void scheduleSave();
     void save();
     void applyEffect();
+    // Captures the screen while Screen glow plays with the lights on, and
+    // only then.
+    void updateScreen();
+    void editScreen(const std::function<void(ScreenFrame &)> &change);
+    // After the screen frame changed: the effect's copy and the window's.
+    void screenFrameMoved();
     void takeControl();
     Piece *findPiece(const QString &id);
     int deviceIndex(const QString &key) const;
@@ -198,9 +225,9 @@ private:
     QStringList m_keys;
     QString m_selected;
     QVector<QColor> m_palette;
-    QList<QJsonArray> m_undo;
-    QList<QJsonArray> m_redo;
-    QJsonArray m_gestureStart;
+    QList<QJsonObject> m_undo;
+    QList<QJsonObject> m_redo;
+    QJsonObject m_gestureStart;
     bool m_inGesture = false;
     bool m_previewing = false;
     QTimer m_saveTimer;
@@ -208,4 +235,5 @@ private:
     // one isn't asked again and again.
     QSet<QString> m_resizesAsked;
     QStringList m_placedIds;
+    std::unique_ptr<ScreenSource> m_screen;
 };

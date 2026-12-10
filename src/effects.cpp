@@ -1,4 +1,5 @@
 #include "effects.h"
+#include "screenfeed.h"
 
 #include <QtMath>
 #include <cmath>
@@ -75,6 +76,52 @@ float number(const QVariantMap &p, const char *key) { return float(p.value(key).
 Rgb color(const QVariantMap &p, const char *key) { return rgb(QColor(p.value(key).toString())); }
 // A 0-100 speed as a rate, zero when the speed is.
 float rate(const QVariantMap &p, float fastest) { return number(p, "speed") / 100.f * fastest; }
+
+// The picture on the monitor, carried out past its edges: each LED takes
+// the color of the screen nearest to it. Inside the frame (a strip on the
+// back of the monitor) an LED takes the picture at that spot; outside, the
+// nearest edge, read from as far in as the reach says.
+class ScreenGlow : public Effect {
+    float m_reach = 0.12f;
+    float m_saturation = 0.3f;
+    float m_floor = 0;
+
+    // A stand-in while nothing is captured, so the gallery and the canvas
+    // show what the effect does: a dusk sky over dark hills.
+    static Rgb standIn(float u, float v, float t) {
+        const Rgb sky = mix({0.08f, 0.1f, 0.45f}, {1.f, 0.45f, 0.15f}, clamp01(v / 0.62f));
+        const float sunX = 0.68f + 0.04f * std::sin(t * 0.2f), sunY = 0.46f;
+        const float sun = clamp01(1.f - std::hypot((u - sunX) * 1.7f, v - sunY) / 0.12f);
+        const Rgb lit = mix(sky, {1.f, 0.85f, 0.4f}, sun);
+        const float hill = 0.62f + 0.06f * std::sin(u * 7.f + 1.f);
+        return v > hill ? mix({0.05f, 0.25f, 0.2f}, {0.02f, 0.08f, 0.1f}, clamp01((v - hill) / 0.3f)) : lit;
+    }
+
+public:
+    void configure(const QVariantMap &p, const QVector<QColor> &) override {
+        m_reach = number(p, "reach") / 100.f;
+        m_saturation = number(p, "saturation") / 100.f;
+        m_floor = number(p, "floor") / 100.f;
+    }
+    Rgb sample(float x, float y, float t, quint32) const override {
+        const ScreenFeed &feed = ScreenFeed::instance();
+        const QRectF frame = feed.frame();
+        const float w = std::max(float(frame.width()), 1e-3f), h = std::max(float(frame.height()), 1e-3f);
+        float u = (x - float(frame.x())) / w;
+        float v = (y - float(frame.y())) / h;
+        // Outside the frame, step in from the nearest edge by half the reach:
+        // the grid is already a blur, so one look there stands for the band.
+        const float in = m_reach / 2;
+        if (u < 0) u = in; else if (u > 1) u = 1 - in;
+        if (v < 0) v = in; else if (v > 1) v = 1 - in;
+        Rgb c = feed.live() ? feed.live()->at(u, v) : standIn(u, v, t);
+        const float gray = c.r * 0.299f + c.g * 0.587f + c.b * 0.114f;
+        const float boost = 1 + m_saturation;
+        c = {clamp01(gray + (c.r - gray) * boost), clamp01(gray + (c.g - gray) * boost),
+             clamp01(gray + (c.b - gray) * boost)};
+        return {m_floor + c.r * (1 - m_floor), m_floor + c.g * (1 - m_floor), m_floor + c.b * (1 - m_floor)};
+    }
+};
 
 class Solid : public Effect {
     Rgb m_color;
@@ -312,6 +359,12 @@ const QList<Entry> &registry() {
         {"breathing", {col("color", "#ff3355"), num("speed", 30)}, factory<Breathing>()},
         {"cycle", {num("speed", 30), num("saturation", 100)}, factory<ColorCycle>()},
         {"solid", {col("color", "#4f7cff")}, factory<Solid>()},
+        {"screen",
+         {{"reach", EffectParam::Number, 5, 30, 12},
+          {"smoothing", EffectParam::Number, 0, 500, 150},
+          {"saturation", EffectParam::Number, 0, 100, 30},
+          {"floor", EffectParam::Number, 0, 30, 0}},
+         factory<ScreenGlow>()},
     };
     return entries;
 }

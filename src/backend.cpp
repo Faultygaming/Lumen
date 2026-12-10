@@ -1,5 +1,7 @@
 #include "backend.h"
 
+#include "screencast.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -55,6 +57,7 @@ QString effectName(const QString &id) {
     if (id == "scanner") return Backend::tr("Scanner");
     if (id == "breathing") return Backend::tr("Breathing");
     if (id == "cycle") return Backend::tr("Color cycle");
+    if (id == "screen") return Backend::tr("Screen glow");
     return Backend::tr("Solid color");
 }
 
@@ -70,6 +73,7 @@ QString effectDescription(const QString &id) {
     if (id == "scanner") return Backend::tr("A bar of light sweeping back and forth.");
     if (id == "breathing") return Backend::tr("One color fading in and out.");
     if (id == "cycle") return Backend::tr("Everything one color, moving through the rainbow.");
+    if (id == "screen") return Backend::tr("The picture on your screen, carried out past its edges.");
     return Backend::tr("One steady color.");
 }
 
@@ -86,6 +90,9 @@ QString paramLabel(const QString &key) {
     if (key == "colorA") return Backend::tr("First color");
     if (key == "colorB") return Backend::tr("Second color");
     if (key == "colorC") return Backend::tr("Third color");
+    if (key == "reach") return Backend::tr("Reach");
+    if (key == "smoothing") return Backend::tr("Smoothing");
+    if (key == "floor") return Backend::tr("Brightness floor");
     return Backend::tr("Color");
 }
 
@@ -143,6 +150,26 @@ Backend::Backend(const Options &options, QObject *parent)
     });
     connect(&m_connection, &Connection::statusChanged, this, &Backend::statusChanged);
 
+    if (m_options.screenSource)
+        m_screen = m_options.screenSource();
+    else if (!m_options.demo)
+        m_screen = std::make_unique<ScreenCast>();
+    if (m_screen) {
+        connect(m_screen.get(), &ScreenSource::grid, this, [](const ScreenGrid &grid) { ScreenFeed::instance().push(grid); });
+        connect(m_screen.get(), &ScreenSource::stateChanged, this, [this] {
+            if (m_screen->state() != ScreenSource::Live)
+                ScreenFeed::instance().clear();
+            if (!m_screen->detail().isEmpty())
+                qInfo("lumen: screen glow: %s", qPrintable(m_screen->detail()));
+            emit screenStateChanged();
+        });
+        connect(m_screen.get(), &ScreenSource::tokenChanged, this, [this](const QString &token) {
+            m_doc.screenToken = token;
+            scheduleSave();
+        });
+    }
+    screenFrameMoved();
+
     m_engine.setBrightness(m_doc.brightness);
     m_engine.setLightsOn(m_doc.lightsOn);
     applyEffect();
@@ -151,6 +178,8 @@ Backend::Backend(const Options &options, QObject *parent)
 }
 
 Backend::~Backend() {
+    if (m_screen)
+        m_screen->disconnect(this);
     // The client reports its socket closing as it is destroyed, after the
     // pieces and the engine already are; nothing here may hear that.
     m_client.disconnect(this);
@@ -467,15 +496,95 @@ QVariantList Backend::effectParams() const {
     QVariantList list;
     for (const EffectParam &param : Effects::params(m_doc.effect)) {
         const char *type = param.type == EffectParam::Color ? "color" : param.type == EffectParam::Angle ? "angle" : "number";
+        // Settings in milliseconds or percent say so beside the number.
+        const QString unit = param.key == "smoothing" ? "ms" : (param.key == "reach" || param.key == "floor") ? "%" : "";
         list << QVariantMap{{"key", param.key}, {"label", paramLabel(param.key)}, {"type", type},
-                            {"min", param.min}, {"max", param.max}};
+                            {"min", param.min}, {"max", param.max}, {"unit", unit}};
     }
     return list;
 }
 
 QVariantMap Backend::effectValues() const { return Effects::sanitize(m_doc.effect, m_doc.params.value(m_doc.effect)); }
 
-void Backend::applyEffect() { m_engine.setEffect(m_doc.effect, effectValues(), m_palette); }
+void Backend::applyEffect() {
+    if (m_doc.effect == "screen")
+        ScreenFeed::instance().setSmoothing(effectValues().value("smoothing").toInt());
+    m_engine.setEffect(m_doc.effect, effectValues(), m_palette);
+    updateScreen();
+}
+
+void Backend::updateScreen() {
+    if (!m_screen)
+        return;
+    const bool wanted = m_doc.effect == "screen" && m_doc.lightsOn;
+    const ScreenSource::State state = m_screen->state();
+    if (wanted && state == ScreenSource::Idle)
+        m_screen->start(m_doc.screenToken);
+    else if (!wanted && state != ScreenSource::Idle)
+        m_screen->stop();
+}
+
+QString Backend::screenState() const {
+    if (!m_screen)
+        return "off";
+    switch (m_screen->state()) {
+    case ScreenSource::Idle: return "off";
+    case ScreenSource::Asking: return "asking";
+    case ScreenSource::Live: return "live";
+    case ScreenSource::Refused: return "refused";
+    case ScreenSource::Unavailable: return "unavailable";
+    case ScreenSource::Failed: return "failed";
+    }
+    return "off";
+}
+
+QVariantMap Backend::screenFrame() const {
+    const ScreenFrame &f = m_doc.screen;
+    return {{"x", f.x}, {"y", f.y}, {"w", f.w}, {"h", f.h}};
+}
+
+void Backend::screenFrameMoved() {
+    const ScreenFrame &f = m_doc.screen;
+    const double unit = Layout::CanvasHeight;
+    // The effect reads the frame from the feed on every frame, so moving it
+    // needs no new effect.
+    ScreenFeed::instance().setFrame(QRectF((f.x - f.w / 2) / unit, (f.y - f.h / 2) / unit, f.w / unit, f.h / unit));
+    emit screenFrameChanged();
+}
+
+void Backend::editScreen(const std::function<void(ScreenFrame &)> &change) {
+    const QJsonObject before = m_doc.canvasJson();
+    change(m_doc.screen);
+    if (m_doc.canvasJson() == before)
+        return;
+    if (!m_inGesture)
+        pushUndo(before);
+    screenFrameMoved();
+    scheduleSave();
+}
+
+void Backend::moveScreen(double x, double y) {
+    editScreen([x, y](ScreenFrame &f) {
+        f.x = qBound(0.0, std::round(x * 2) / 2, Layout::CanvasWidth);
+        f.y = qBound(0.0, std::round(y * 2) / 2, Layout::CanvasHeight);
+    });
+}
+
+void Backend::resizeScreen(double w, double h) {
+    editScreen([w, h](ScreenFrame &f) {
+        f.w = qBound(Layout::MinimumSize, std::round(w * 2) / 2, Layout::CanvasWidth);
+        f.h = qBound(Layout::MinimumSize, std::round(h * 2) / 2, Layout::CanvasHeight);
+    });
+}
+
+void Backend::chooseScreen() {
+    if (!m_screen)
+        return;
+    m_doc.screenToken.clear();
+    scheduleSave();
+    m_screen->stop();
+    updateScreen();
+}
 
 void Backend::selectEffect(const QString &id) {
     if (!Effects::exists(id) || id == m_doc.effect)
@@ -541,6 +650,7 @@ void Backend::setLightsOn(bool on) {
         return;
     m_doc.lightsOn = on;
     m_engine.setLightsOn(on);
+    updateScreen();
     emit lightsOnChanged();
     scheduleSave();
 }
@@ -668,9 +778,9 @@ void Backend::editPiece(const QString &id, const std::function<void(Piece &)> &c
     Piece *p = findPiece(id);
     if (!p)
         return;
-    const QJsonArray before = m_doc.piecesJson();
+    const QJsonObject before = m_doc.canvasJson();
     change(*p);
-    if (m_doc.piecesJson() == before)
+    if (m_doc.canvasJson() == before)
         return;
     if (!m_inGesture)
         pushUndo(before);
@@ -681,14 +791,14 @@ void Backend::beginGesture() {
     if (m_inGesture)
         return;
     m_inGesture = true;
-    m_gestureStart = m_doc.piecesJson();
+    m_gestureStart = m_doc.canvasJson();
 }
 
 void Backend::endGesture() {
     if (!m_inGesture)
         return;
     m_inGesture = false;
-    if (m_doc.piecesJson() != m_gestureStart)
+    if (m_doc.canvasJson() != m_gestureStart)
         pushUndo(m_gestureStart);
 }
 
@@ -756,11 +866,11 @@ void Backend::arrange() {
     }
     if (placed.isEmpty())
         return;
-    const QJsonArray before = m_doc.piecesJson();
+    const QJsonObject before = m_doc.canvasJson();
     auto rank = [this](const Piece *p) { return typeRank(m_client.devices()[deviceIndex(p->device)].type); };
     std::stable_sort(placed.begin(), placed.end(), [&](const Piece *a, const Piece *b) { return rank(a) < rank(b); });
     Layout::arrange(placed);
-    if (m_doc.piecesJson() != before)
+    if (m_doc.canvasJson() != before)
         pushUndo(before);
     relayout();
 }
@@ -793,7 +903,7 @@ QString Backend::addComponent(const QString &deviceKey, const QString &zoneName,
     const int leds = qMin(kind == "fan" ? 8 : 20, int(zone->ledsMax) - used);
     if (leds <= 0)
         return {};
-    const QJsonArray before = m_doc.piecesJson();
+    const QJsonObject before = m_doc.canvasJson();
     Piece piece;
     piece.id = newId();
     piece.device = deviceKey;
@@ -818,7 +928,7 @@ void Backend::removeComponent(const QString &id) {
     const Piece *p = piece(id);
     if (!p || p->component < 0)
         return;
-    const QJsonArray before = m_doc.piecesJson();
+    const QJsonObject before = m_doc.canvasJson();
     const QString device = p->device, zone = p->zone;
     m_doc.pieces.erase(std::remove_if(m_doc.pieces.begin(), m_doc.pieces.end(), [&](const Piece &x) { return x.id == id; }),
                        m_doc.pieces.end());
@@ -851,7 +961,7 @@ void Backend::setComponentLeds(const QString &id, int leds) {
     leds = qBound(1, leds, qMax(1, limit));
     if (leds == p->leds)
         return;
-    const QJsonArray before = m_doc.piecesJson();
+    const QJsonObject before = m_doc.canvasJson();
     findPiece(id)->leds = leds;
     if (!m_inGesture)
         pushUndo(before);
@@ -860,7 +970,7 @@ void Backend::setComponentLeds(const QString &id, int leds) {
 
 // --- History -----------------------------------------------------------
 
-void Backend::pushUndo(const QJsonArray &snapshot) {
+void Backend::pushUndo(const QJsonObject &snapshot) {
     m_undo << snapshot;
     while (m_undo.size() > 100)
         m_undo.removeFirst();
@@ -871,22 +981,24 @@ void Backend::pushUndo(const QJsonArray &snapshot) {
 void Backend::undo() {
     if (m_undo.isEmpty())
         return;
-    m_redo << m_doc.piecesJson();
-    m_doc.setPiecesJson(m_undo.takeLast());
+    m_redo << m_doc.canvasJson();
+    m_doc.setCanvasJson(m_undo.takeLast());
     if (!piece(m_selected))
         m_selected.clear();
     componentsChanged();
+    screenFrameMoved();
     emit historyChanged();
 }
 
 void Backend::redo() {
     if (m_redo.isEmpty())
         return;
-    m_undo << m_doc.piecesJson();
-    m_doc.setPiecesJson(m_redo.takeLast());
+    m_undo << m_doc.canvasJson();
+    m_doc.setCanvasJson(m_redo.takeLast());
     if (!piece(m_selected))
         m_selected.clear();
     componentsChanged();
+    screenFrameMoved();
     emit historyChanged();
 }
 
@@ -958,6 +1070,8 @@ QJsonObject Backend::statusJson() const {
 }
 
 void Backend::shutdown() {
+    if (m_screen)
+        m_screen->stop();
     m_saveTimer.stop();
     save();
     m_engine.releaseAll(m_doc, m_keys);
