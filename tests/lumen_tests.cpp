@@ -180,6 +180,8 @@ struct Window {
     QQuickWindow *window = nullptr;
 
     explicit Window(bool withServer, std::shared_ptr<Updater> updater = {}) {
+        // English unless a test picks a language, whatever this machine's is.
+        translator.setSystemLanguages({"en-US"});
         QCoreApplication::installTranslator(&translator);
         Backend::Options options;
         options.updater = std::move(updater);
@@ -351,6 +353,36 @@ private slots:
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language", dir.path());
         QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Save").isNull());
+    }
+
+    void translatorFollowsTheSystemWithoutOmarchy() {
+        const QStringList catalogs{"da", "de", "pt-BR", "zh-CN", "zh-TW", "no"};
+        QCOMPARE(Translator::languageFor({"de-DE"}, catalogs), QString("de"));
+        QCOMPARE(Translator::languageFor({"de_AT"}, catalogs), QString("de"));
+        QCOMPARE(Translator::languageFor({"zh-Hans-CN"}, catalogs), QString("zh-CN"));
+        QCOMPARE(Translator::languageFor({"zh-Hant-TW"}, catalogs), QString("zh-TW"));
+        QCOMPARE(Translator::languageFor({"zh-HK"}, catalogs), QString("zh-TW"));
+        QCOMPARE(Translator::languageFor({"zh-HK"}, {"zh-CN"}), QString("zh-CN"));
+        QCOMPARE(Translator::languageFor({"pt-PT"}, catalogs), QString("pt-BR"));
+        QCOMPARE(Translator::languageFor({"nb-NO"}, catalogs), QString("no"));
+        // The first language with a catalog, and English is one.
+        QCOMPARE(Translator::languageFor({"sv-SE", "da-DK"}, catalogs), QString("da"));
+        QCOMPARE(Translator::languageFor({"en-CA", "da-DK"}, catalogs), QString("en"));
+        QCOMPARE(Translator::languageFor({"sv-SE"}, catalogs), QString("en"));
+        QCOMPARE(Translator::languageFor({}, catalogs), QString("en"));
+
+        // No Omarchy language file: the system's language.
+        QTemporaryDir dir;
+        QVERIFY(write(dir.path() + "/da.json", R"({"Save": "Gem"})"));
+        Translator translator(dir.path() + "/omarchy/language", dir.path());
+        translator.setSystemLanguages({"da-DK", "en-US"});
+        QCOMPARE(translator.language(), QString("da"));
+        QCOMPARE(translator.translate("Main", "Save"), QString("Gem"));
+        // A pick in Omarchy wins over the system.
+        QVERIFY(QDir(dir.path()).mkpath("omarchy"));
+        QVERIFY(write(dir.path() + "/omarchy/language", "en\n"));
+        QTRY_COMPARE(translator.language(), QString("en"));
         QVERIFY(translator.translate("Main", "Save").isNull());
     }
 
@@ -676,7 +708,7 @@ private slots:
         http.answer("/r/download/v9.0.0/Lumen-9.0.0-x86_64.AppImage", {200, image, {}});
         Updater::Options options;
         options.releases = QUrl(http.url() + "/r");
-        options.appImage = path;
+        options.target = path;
         options.version = "0.4.0";
         options.firstDelayMs = 60 * 60 * 1000;
         auto updater = std::make_shared<Updater>(options);
@@ -715,8 +747,12 @@ private slots:
         auto *button = w.find("menuButton");
         auto *menu = w.window->findChild<QObject *>("overflowMenu");
         QVERIFY(button && menu);
-        // English, then Danish, whose words run longer.
-        for (const QString language : {"en", "da"}) {
+        // Every language Lumen has (German's and Dutch's words run long).
+        QStringList languages;
+        for (const QString &name : QDir(":/i18n").entryList({"*.json"}))
+            languages << QFileInfo(name).completeBaseName();
+        QVERIFY(languages.size() >= 14);
+        for (const QString &language : languages) {
             QVERIFY(write(w.dir.path() + "/language", language.toUtf8() + "\n"));
             QTRY_COMPARE(w.translator.language(), language);
             QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(button));

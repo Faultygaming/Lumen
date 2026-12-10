@@ -8,7 +8,9 @@
 #include <QTimer>
 #include <QTranslator>
 
-// Follows the language picked under Omarchy's Setup > Region > Language. Catalogs are
+// Follows the language picked under Omarchy's Setup > Region > Language, or,
+// with no Omarchy language file (Windows, other desktops), the system's display
+// languages in order, the first Lumen has a catalog for. Catalogs are
 // flat JSON objects from English source text to translation, one per Omarchy
 // language code (i18n/da.json, i18n/pt-BR.json), so QML keeps plain
 // qsTr("Save") and C++ keeps tr("Save"). A counted string,
@@ -29,6 +31,12 @@ public:
                       int n = -1) const override;
 
     static QString readLanguage(const QString &path);
+    // The catalog code for the first of the system's display languages
+    // (QLocale::uiLanguages(), such as "de-DE" or "zh-Hans-CN") that has one
+    // of the given catalogs, or "en".
+    static QString languageFor(const QStringList &uiLanguages, const QStringList &catalogs);
+    // Stands in for the system's display languages (tests).
+    void setSystemLanguages(const QStringList &languages);
     static QString pluralCategory(const QString &language, long long count);
     static QLocale formatLocale(const QString &language);
 
@@ -40,6 +48,9 @@ private:
 
     QString m_languageFile;
     QString m_catalogDirectory;
+    QStringList m_systemLanguages;
+    // Whether the language came from the system rather than Omarchy.
+    bool m_fromSystem = false;
     // A translation, and the language whose catalog it came from, so a
     // counted string falling back to English takes English plural rules.
     struct Entry {

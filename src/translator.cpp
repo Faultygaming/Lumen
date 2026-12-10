@@ -13,7 +13,7 @@
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
-      m_catalogDirectory(catalogDirectory) {
+      m_catalogDirectory(catalogDirectory), m_systemLanguages(QLocale::system().uiLanguages()) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -48,6 +48,52 @@ QString Translator::readLanguage(const QString &path) {
     const QString code = QString::fromUtf8(file.readLine()).trimmed();
     static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
     return valid.match(code).hasMatch() ? code : "en";
+}
+
+QString Translator::languageFor(const QStringList &uiLanguages, const QStringList &catalogs) {
+    for (QString tag : uiLanguages) {
+        tag.replace('_', '-');
+        const QStringList parts = tag.split('-', Qt::SkipEmptyParts);
+        if (parts.isEmpty())
+            continue;
+        const QString base = parts.first().toLower();
+        QString region;
+        bool traditional = false;
+        for (const QString &part : parts.mid(1)) {
+            if (part.size() == 2 && part.at(0).isLetter())
+                region = part.toUpper();
+            else if (part.compare("Hant", Qt::CaseInsensitive) == 0)
+                traditional = true;
+        }
+        QStringList candidates;
+        if (base == "zh") {
+            // Chinese goes by script: Traditional where it's said, or where
+            // it's written (Taiwan, Hong Kong, Macau).
+            candidates << (traditional || region == "TW" || region == "HK" || region == "MO" ? "zh-TW" : "zh-CN");
+        } else {
+            if (!region.isEmpty())
+                candidates << base + "-" + region;
+            candidates << (base == "nb" || base == "nn" ? QString("no") : base);
+        }
+        for (const QString &candidate : candidates) {
+            if (candidate == "en" || catalogs.contains(candidate))
+                return candidate;
+        }
+        // Another country's catalog of the same language (pt-PT reads pt-BR)
+        // beats English.
+        for (const QString &catalog : catalogs) {
+            if (catalog.section('-', 0, 0) == candidates.last().section('-', 0, 0))
+                return catalog;
+        }
+        if (base == "en")
+            return "en";
+    }
+    return "en";
+}
+
+void Translator::setSystemLanguages(const QStringList &languages) {
+    m_systemLanguages = languages;
+    reload();
 }
 
 // CLDR cardinal plural categories for whole counts, for Omarchy's languages
@@ -129,9 +175,14 @@ void Translator::reload() {
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
-    if (language == this->language())
+    QStringList catalogs;
+    for (const QString &name : QDir(m_catalogDirectory).entryList({"*.json"}, QDir::Files))
+        catalogs << QFileInfo(name).completeBaseName();
+    const bool fromSystem = !QFileInfo::exists(m_languageFile);
+    const QString language = fromSystem ? languageFor(m_systemLanguages, catalogs) : readLanguage(m_languageFile);
+    if (language == this->language() && fromSystem == m_fromSystem)
         return;
+    m_fromSystem = fromSystem;
 
     // English first (it carries the plural forms of counted strings), then
     // the base language and the regional file over it (pt, then pt-BR), so a
@@ -156,8 +207,10 @@ void Translator::reload() {
     }
     // Dates, numbers, and Qt's own day and month names follow the language
     // too, and right-to-left languages mirror the window.
+    // With the system's language, its own formats too (a Canadian English
+    // system keeps its dates); the direction is the language's.
     const QLocale locale = formatLocale(language);
-    QLocale::setDefault(locale);
+    QLocale::setDefault(fromSystem && QLocale::system().language() == locale.language() ? QLocale::system() : locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());
     emit changed();
 }
