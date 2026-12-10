@@ -59,15 +59,12 @@ jobs:
           $dir = 'C:\InnoSetup-6.7.3'
           $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\innosetup.log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\innosetup.log" -Tail 30; throw "Inno Setup's installer exited $($p.ExitCode)" }
-          # Its exes carry no numeric file version (0.0.0.0), so the banner
-          # ISCC prints is the check.
+          # The hash above pins the version: Inno's exes carry none (0.0.0.0),
+          # and ISCC's banner says only "Inno Setup 6".
           $iscc = "$dir\ISCC.exe"
-          $banner = if (Test-Path $iscc) { (& cmd /c "`"$iscc`" /? 2>&1" | Out-String) } else { 'missing' }
-          if ($banner -notmatch '6\.7\.3') {
-            "::error title=Inno Setup::$iscc isn't 6.7.3: $(($banner -split "`n" | Select-Object -First 3) -join ' / ')"
-            exit 1
-          }
-          "::notice title=Inno Setup::$iscc $(($banner -split "`n" | Where-Object { $_ -match '6\.7\.3' } | Select-Object -First 1).Trim())"
+          if (-not (Test-Path $iscc)) { "::error title=Inno Setup::no $iscc after installing it"; exit 1 }
+          $line = Select-String -Path "$env:RUNNER_TEMP\innosetup.log" -Pattern 'Setup version' | Select-Object -First 1
+          "::notice title=Inno Setup::$iscc ($($line.Line))"
           "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           exit 0
 
