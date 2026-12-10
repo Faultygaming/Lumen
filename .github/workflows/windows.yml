@@ -1,0 +1,89 @@
+name: Windows
+
+# Builds, tests and packages Lumen for Windows with ci/windows.ps1, then
+# installs the installer, runs the installed Lumen and uninstalls it. The Test
+# and Release workflows both call this one; the installer is uploaded as the
+# "windows" artifact.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows build, test and installer
+    # Visual Studio 2022 with MSVC 14.44, as the hand-made Windows builds use;
+    # windows-latest has moved on to Visual Studio 2026.
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MSVC 14.44 developer environment
+        # vcvarsall's variables, kept for the later steps.
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * `
+                  -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $bat = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          if (-not (Test-Path $bat)) { throw "no vcvarsall.bat under '$vs'" }
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$bat`" x64 -vcvars_ver=14.44 >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) {
+              "$($matches[1])=$($matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+            }
+          }
+
+      - name: Toolchain
+        # vcvarsall reports success even for a toolset it doesn't have.
+        run: |
+          "Image $env:ImageOS $env:ImageVersion"
+          $cl = (cl 2>&1 | Select-Object -First 1); $cl
+          if ($cl -notmatch '19\.44\.') { throw "cl isn't MSVC 19.44: $cl" }
+          "VCToolsVersion $env:VCToolsVersion"
+          "VCToolsRedistDir $env:VCToolsRedistDir"
+          cmake --version | Select-Object -First 1
+          "ninja $(ninja --version)"
+
+      - name: Inno Setup 6.7.3
+        # The runner's Inno Setup comes unpinned from Chocolatey (6.7.1 today).
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe' -OutFile $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne '9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732') { throw "Inno Setup 6.7.3's hash is $hash" }
+          $dir = 'C:\InnoSetup-6.7.3'
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\innosetup.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\innosetup.log" -Tail 30; throw "Inno Setup's installer exited $($p.ExitCode)" }
+          # It may upgrade the preinstalled copy in place rather than use /DIR.
+          $iscc = @("$dir\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } |
+                  Where-Object { (Get-Item $_).VersionInfo.FileVersion -like '6.7.3*' } | Select-Object -First 1
+          if (-not $iscc) { throw 'no ISCC.exe 6.7.3 after installing it' }
+          "ISCC $iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
+          "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Qt archives cache
+        uses: actions/cache@v4
+        with:
+          path: build-windows/qt/archives
+          key: qt-6.12.1-0-202611180427-msvc2022_64
+
+      - name: Build, test, package, install and uninstall
+        run: ./ci/windows.ps1 -InstallCheck
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-logs
+          path: build-windows/logs/
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*-setup.exe
+          if-no-files-found: error

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- **Windows**: an installer, `Lumen-<version>-windows-x86_64-setup.exe`, on the Releases page. It installs Lumen for you alone, needs no administrator rights, can start Lumen with Windows, and offers to install OpenRGB where it's missing. It isn't signed yet, so SmartScreen may warn about it. Lumen on Windows checks for new versions and says when one is out; installing it is still up to you.
+- **More languages**: German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Russian, Turkish, Japanese, Korean and Simplified Chinese, besides English and Danish.
+- Without an Omarchy language setting (on Windows, or another Linux desktop), Lumen follows the system's language.
+
 ## 0.4.0
 
 - **Updates**: the AppImage installs new releases itself, checked shortly after it starts and once a day. "Restart to update" in the top bar starts the new version; "Update automatically" in the ⋮ menu turns it off, and `lumen update` checks now.

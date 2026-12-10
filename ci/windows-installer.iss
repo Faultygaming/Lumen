@@ -2,9 +2,12 @@
 ; no administrator, into %LOCALAPPDATA%\Programs\Lumen, with a Start menu
 ; entry and an optional start with Windows.
 ;
-;   iscc /DSourceDir=<folder windeployqt filled> /DAppVersion=0.3.0 /O<out> ci\windows-installer.iss
+;   iscc /DSourceDir=<folder windeployqt filled> /O<out> ci\windows-installer.iss
 ;
-; (/DNumericVersion=x.y.z.w too when AppVersion isn't plain numbers.)
+; (ci/windows.ps1 does that, after building and testing.) The version is
+; lumen.exe's own, which CMakeLists.txt sets, so the installer's name, the
+; version Windows lists and the app's can't differ; a /DAppVersion passed
+; anyway must match it.
 ;
 ; An update runs the next version's installer over this one:
 ;
@@ -24,12 +27,18 @@
 #ifndef SourceDir
   #error Pass /DSourceDir=<the folder windeployqt filled>
 #endif
+#define ExeVersion GetStringFileInfo(AddBackslash(SourceDir) + "lumen.exe", "ProductVersion")
+#if ExeVersion == ""
+  #error lumen.exe in SourceDir has no version
+#endif
 #ifndef AppVersion
-  #error Pass /DAppVersion=<x.y.z>
+  #define AppVersion ExeVersion
 #endif
-#ifndef NumericVersion
-  #define NumericVersion AppVersion
+#if AppVersion != ExeVersion
+  #error AppVersion differs from lumen.exe's version
 #endif
+; Windows' four-part form of it (0.4.1 -> 0.4.1.0).
+#define NumericVersion GetVersionNumbersString(AddBackslash(SourceDir) + "lumen.exe")
 #include "windows-openrgb.iss"
 
 [Setup]
@@ -43,6 +52,11 @@ AppPublisherURL=https://github.com/Faultygaming/Lumen
 AppSupportURL=https://github.com/Faultygaming/Lumen/issues
 AppUpdatesURL=https://github.com/Faultygaming/Lumen/releases
 VersionInfoVersion={#NumericVersion}
+; The setup file's own Details tab: the same three-part version as Lumen's.
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoProductName=Lumen
 ; Per user: no UAC prompt, so an update can run without asking for rights.
 PrivilegesRequired=lowest
 ; {autopf} is %LOCALAPPDATA%\Programs for a per-user install. One fixed
@@ -78,20 +92,97 @@ RestartApplications=no
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "da"; MessagesFile: "compiler:Languages\Danish.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+Name: "ptBR"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [CustomMessages]
 en.StartWithWindows=Start Lumen with Windows
 da.StartWithWindows=Start Lumen sammen med Windows
+de.StartWithWindows=Lumen mit Windows starten
+es.StartWithWindows=Iniciar Lumen con Windows
+fr.StartWithWindows=Lancer Lumen au démarrage de Windows
+it.StartWithWindows=Avvia Lumen con Windows
+ja.StartWithWindows=Windows の起動時に Lumen を起動する
+ko.StartWithWindows=Windows 시작 시 Lumen 실행
+nl.StartWithWindows=Start Lumen met Windows
+pl.StartWithWindows=Uruchamiaj Lumen razem z systemem Windows
+ptBR.StartWithWindows=Iniciar o Lumen com o Windows
+ru.StartWithWindows=Запускать Lumen вместе с Windows
+tr.StartWithWindows=Lumen, Windows ile birlikte başlatılsın
 en.InstallOpenRgb=Install OpenRGB {#OpenRgbVersion}, which Lumen reaches the lights through, and start it with Windows (asks once for administrator rights)
 da.InstallOpenRgb=Installer OpenRGB {#OpenRgbVersion}, som Lumen styrer lysene gennem, og start det sammen med Windows (beder én gang om administratorrettigheder)
+de.InstallOpenRgb=OpenRGB {#OpenRgbVersion}, über das Lumen die Beleuchtung steuert, installieren und mit Windows starten (fragt einmalig nach Administratorrechten)
+es.InstallOpenRgb=Instalar OpenRGB {#OpenRgbVersion}, a través del cual Lumen controla las luces, e iniciarlo con Windows (pide permisos de administrador una sola vez)
+fr.InstallOpenRgb=Installer OpenRGB {#OpenRgbVersion}, par lequel Lumen pilote l'éclairage, et le lancer au démarrage de Windows (demande une seule fois les droits d'administration)
+it.InstallOpenRgb=Installa OpenRGB {#OpenRgbVersion}, tramite cui Lumen controlla le luci, e avvialo con Windows (richiede una sola volta i privilegi di amministratore)
+ja.InstallOpenRgb=OpenRGB {#OpenRgbVersion} をインストールし、Windows の起動時に起動する (Lumen がライティングの制御に使います。管理者権限を 1 回だけ求められます)
+ko.InstallOpenRgb=OpenRGB {#OpenRgbVersion} 설치 및 Windows 시작 시 실행(Lumen이 조명을 제어할 때 사용하며, 관리자 권한을 한 번 요청함)
+nl.InstallOpenRgb=Installeer OpenRGB {#OpenRgbVersion}, waarmee Lumen de verlichting aanstuurt, en start het met Windows (vraagt één keer om beheerdersrechten)
+pl.InstallOpenRgb=Zainstaluj OpenRGB {#OpenRgbVersion}, przez który Lumen steruje podświetleniem, i uruchamiaj go razem z systemem Windows (jednorazowo poprosi o uprawnienia administratora)
+ptBR.InstallOpenRgb=Instalar o OpenRGB {#OpenRgbVersion}, por meio do qual o Lumen controla as luzes, e iniciá-lo com o Windows (pede privilégios administrativos uma única vez)
+ru.InstallOpenRgb=Установить OpenRGB {#OpenRgbVersion}, через который Lumen управляет подсветкой, и запускать его вместе с Windows (один раз запросит права администратора)
+tr.InstallOpenRgb=Lumen'in ışıklara ulaşmak için kullandığı OpenRGB {#OpenRgbVersion} kurulsun ve Windows ile başlatılsın (bir kez yönetici izni ister)
 en.SettingUpOpenRgb=Setting up OpenRGB...
 da.SettingUpOpenRgb=Sætter OpenRGB op...
+de.SettingUpOpenRgb=OpenRGB wird eingerichtet...
+es.SettingUpOpenRgb=Configurando OpenRGB...
+fr.SettingUpOpenRgb=Configuration d'OpenRGB...
+it.SettingUpOpenRgb=Configurazione di OpenRGB...
+ja.SettingUpOpenRgb=OpenRGB をセットアップしています...
+ko.SettingUpOpenRgb=OpenRGB를 설정하는 중...
+nl.SettingUpOpenRgb=OpenRGB wordt ingesteld...
+pl.SettingUpOpenRgb=Konfigurowanie OpenRGB...
+ptBR.SettingUpOpenRgb=Configurando o OpenRGB...
+ru.SettingUpOpenRgb=Настройка OpenRGB...
+tr.SettingUpOpenRgb=OpenRGB kuruluyor...
 en.OpenRgbDeclined=OpenRGB wasn't installed, because administrator rights weren't given. Lumen is installed; run this setup again to install OpenRGB.
 da.OpenRgbDeclined=OpenRGB blev ikke installeret, fordi der ikke blev givet administratorrettigheder. Lumen er installeret; kør denne installation igen for at installere OpenRGB.
+de.OpenRgbDeclined=OpenRGB wurde nicht installiert, da keine Administratorrechte erteilt wurden. Lumen ist installiert; führen Sie das Setup erneut aus, um OpenRGB zu installieren.
+es.OpenRgbDeclined=OpenRGB no se instaló porque no se concedieron permisos de administrador. Lumen está instalado; vuelve a ejecutar este instalador para instalar OpenRGB.
+fr.OpenRgbDeclined=OpenRGB n'a pas été installé, car les droits d'administration n'ont pas été accordés. Lumen est installé ; relancez cette installation pour installer OpenRGB.
+it.OpenRgbDeclined=OpenRGB non è stato installato perché non sono stati concessi i privilegi di amministratore. Lumen è installato; esegui di nuovo il programma di installazione per aggiungere OpenRGB.
+ja.OpenRgbDeclined=管理者権限が許可されなかったため、OpenRGB はインストールされませんでした。Lumen はインストールされています。OpenRGB をインストールするには、このセットアップをもう一度実行してください。
+ko.OpenRgbDeclined=관리자 권한이 허용되지 않아 OpenRGB를 설치하지 않았습니다. Lumen은 설치되었습니다. OpenRGB를 설치하려면 이 설치 프로그램을 다시 실행하세요.
+nl.OpenRgbDeclined=OpenRGB is niet geïnstalleerd omdat er geen beheerdersrechten zijn verleend. Lumen is wel geïnstalleerd; voer Setup opnieuw uit om OpenRGB te installeren.
+pl.OpenRgbDeclined=OpenRGB nie został zainstalowany, ponieważ nie przyznano uprawnień administratora. Lumen jest zainstalowany; aby zainstalować OpenRGB, uruchom ten instalator ponownie.
+ptBR.OpenRgbDeclined=O OpenRGB não foi instalado porque os privilégios administrativos não foram concedidos. O Lumen está instalado; execute esta instalação novamente para instalar o OpenRGB.
+ru.OpenRgbDeclined=OpenRGB не установлен, так как права администратора не были предоставлены. Lumen установлен; чтобы установить OpenRGB, запустите эту программу установки ещё раз.
+tr.OpenRgbDeclined=Yönetici izni verilmediği için OpenRGB kurulmadı. Lumen kuruldu; OpenRGB'yi kurmak için kurulum yardımcısını yeniden çalıştırın.
 en.OpenRgbFailed=OpenRGB couldn't be set up (code %1). Lumen is installed. What happened is in:%n%2
 da.OpenRgbFailed=OpenRGB kunne ikke sættes op (kode %1). Lumen er installeret. Hvad der skete, står i:%n%2
+de.OpenRgbFailed=OpenRGB konnte nicht eingerichtet werden (Code %1). Lumen ist installiert. Details finden Sie in:%n%2
+es.OpenRgbFailed=No se pudo configurar OpenRGB (código %1). Lumen está instalado. Los detalles están en:%n%2
+fr.OpenRgbFailed=OpenRGB n'a pas pu être configuré (code %1). Lumen est installé. Les détails se trouvent dans :%n%2
+it.OpenRgbFailed=Impossibile configurare OpenRGB (codice %1). Lumen è installato. I dettagli sono in:%n%2
+ja.OpenRgbFailed=OpenRGB をセットアップできませんでした (コード %1)。Lumen はインストールされています。詳しい情報は次の場所にあります:%n%2
+ko.OpenRgbFailed=OpenRGB를 설정하지 못했습니다(코드 %1). Lumen은 설치되었습니다. 자세한 내용은 다음 위치에 있습니다:%n%2
+nl.OpenRgbFailed=OpenRGB kon niet worden ingesteld (code %1). Lumen is wel geïnstalleerd. Wat er is gebeurd, staat in:%n%2
+pl.OpenRgbFailed=Nie udało się skonfigurować OpenRGB (kod %1). Lumen jest zainstalowany. Szczegóły znajdziesz w pliku:%n%2
+ptBR.OpenRgbFailed=Não foi possível configurar o OpenRGB (código %1). O Lumen está instalado. Os detalhes estão em:%n%2
+ru.OpenRgbFailed=Не удалось настроить OpenRGB (код %1). Lumen установлен. Подробности в файле:%n%2
+tr.OpenRgbFailed=OpenRGB kurulamadı (kod %1). Lumen kuruldu. Ayrıntılar şu dosyada:%n%2
 en.RemoveOpenRgbTask=Also stop starting OpenRGB when you sign in? (Asks for administrator rights.)%n%nOpenRGB itself stays installed; remove it in Settings > Apps if you no longer want it.
 da.RemoveOpenRgbTask=Skal OpenRGB også holde op med at starte, når du logger på? (Beder om administratorrettigheder.)%n%nSelve OpenRGB forbliver installeret; fjern det under Indstillinger > Apps, hvis du ikke længere vil have det.
+de.RemoveOpenRgbTask=Soll OpenRGB auch nicht mehr bei der Anmeldung gestartet werden? (Erfordert Administratorrechte.)%n%nOpenRGB selbst bleibt installiert; entfernen Sie es unter „Einstellungen > Apps“, wenn Sie es nicht mehr benötigen.
+es.RemoveOpenRgbTask=¿Desactivar también el inicio automático de OpenRGB al iniciar sesión? (Pide permisos de administrador.)%n%nOpenRGB seguirá instalado; desinstálalo en Configuración > Aplicaciones si ya no lo necesitas.
+fr.RemoveOpenRgbTask=Arrêter aussi le lancement d'OpenRGB à l'ouverture de session ? (Demande les droits d'administration.)%n%nOpenRGB lui-même reste installé ; désinstallez-le dans Paramètres > Applications si vous n'en voulez plus.
+it.RemoveOpenRgbTask=Vuoi anche che OpenRGB non si avvii più all'accesso? (Richiede i privilegi di amministratore.)%n%nOpenRGB resta installato; rimuovilo da Impostazioni > App se non ti serve più.
+ja.RemoveOpenRgbTask=サインイン時の OpenRGB の自動起動も停止しますか? (管理者権限が必要です。)%n%nOpenRGB 自体はインストールされたままです。不要になった場合は、「設定 > アプリ」から削除してください。
+ko.RemoveOpenRgbTask=로그인할 때 OpenRGB가 자동으로 시작되는 것도 중지하시겠습니까? (관리자 권한이 필요합니다.)%n%nOpenRGB 자체는 설치된 상태로 남습니다. 더 이상 필요하지 않으면 설정 > 앱에서 제거하세요.
+nl.RemoveOpenRgbTask=OpenRGB ook niet meer starten bij het aanmelden? (Vraagt om beheerdersrechten.)%n%nOpenRGB zelf blijft geïnstalleerd; verwijder het via Instellingen > Apps als u het niet meer nodig hebt.
+pl.RemoveOpenRgbTask=Wyłączyć również uruchamianie OpenRGB po zalogowaniu? (Wymaga uprawnień administratora.)%n%nSam OpenRGB pozostanie zainstalowany; jeśli nie jest już potrzebny, odinstaluj go w obszarze Ustawienia > Aplikacje.
+ptBR.RemoveOpenRgbTask=Deseja também que o OpenRGB deixe de iniciar quando você entrar no Windows? (Pede privilégios administrativos.)%n%nO OpenRGB em si continua instalado; remova-o em Configurações > Aplicativos se não quiser mais usá-lo.
+ru.RemoveOpenRgbTask=Также отключить запуск OpenRGB при входе в систему? (Потребуются права администратора.)%n%nСам OpenRGB останется установленным; если он больше не нужен, удалите его в разделе «Параметры > Приложения».
+tr.RemoveOpenRgbTask=OpenRGB'nin oturum açtığınızda başlaması da durdurulsun mu? (Yönetici izni ister.)%n%nOpenRGB'nin kendisi kurulu kalır; artık istemiyorsanız Ayarlar > Uygulamalar bölümünden kaldırın.
 
 [Tasks]
 Name: "startup"; Description: "{cm:StartWithWindows}"; Flags: unchecked

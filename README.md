@@ -64,6 +64,8 @@ The effects are `rainbow`, `theme`, `aurora`, `gradient`, `spiral`, `fire`, `rip
 
 ## Installing
 
+### Linux
+
 Download `Lumen-<version>-x86_64.AppImage` from the [Releases page](https://github.com/Faultygaming/Lumen/releases), make it executable, and run it:
 
 ```sh
@@ -73,11 +75,19 @@ chmod +x Lumen-*-x86_64.AppImage
 
 It carries its own Qt, so it runs on most x86-64 distributions from 2022 on. OpenRGB itself isn't included: install it from your distribution. `SHA256SUMS` on the same page lets you check the download.
 
+### Windows
+
+Download `Lumen-<version>-windows-x86_64-setup.exe` from the [Releases page](https://github.com/Faultygaming/Lumen/releases) and run it. It installs Lumen for you alone, with no administrator rights, into `%LOCALAPPDATA%\Programs\Lumen`, and can start it with Windows. Where OpenRGB isn't installed, it offers to download and install OpenRGB too, with the PawnIO driver OpenRGB needs for mainboard and memory lighting; that part asks once for administrator rights. Windows 10 or 11, x64.
+
+The installer isn't signed yet, so SmartScreen may warn that it's from an unknown publisher: choose *More info*, then *Run anyway*. `SHA256SUMS` on the release page lets you check the download first.
+
+The layout and settings are saved in `%LOCALAPPDATA%\lumen\lumen.json`.
+
 ### Updates
 
 The AppImage keeps itself up to date. Shortly after it starts, and once a day while it runs, it reads `SHA256SUMS` from the newest release on GitHub. When that names a newer version, it downloads the new AppImage into the same folder, checks it against the sum, and puts it in place of the old file, keeping the name. The running Lumen carries on; "Restart to update" in the top bar starts the new one. If the folder can't be written, the button opens the download page instead.
 
-The check asks GitHub for the file, so GitHub sees your IP address and, from the request, Lumen's version; nothing else is sent. Turn it off with "Update automatically" in the ⋮ menu. `lumen update` checks and installs once, whatever the setting. A Lumen installed any other way (a distribution package, or built from source) doesn't update itself.
+The check asks GitHub for the file, so GitHub sees your IP address and, from the request, Lumen's version; nothing else is sent. Turn it off with "Update automatically" in the ⋮ menu. `lumen update` checks and installs once, whatever the setting. On Windows, Lumen checks the same way ("Check for updates" in the ⋮ menu) and, when a new version is out, shows "Update available" in the top bar, which opens its download page; run the new installer over the old one. A Lumen installed any other way (a distribution package, or built from source) doesn't update itself.
 
 ## Before the first run
 
@@ -106,13 +116,19 @@ Lumen needs Qt 6 (base, declarative, svg, wayland) and, at run time, `openrgb`. 
 podman run --rm -v "$PWD:/src" -w /src docker.io/library/ubuntu:22.04 ci/appimage.sh
 ```
 
+`ci/windows.ps1` builds, tests and packages the Windows version the way the releases are built: it fetches Qt into `build-windows/`, and leaves the installer in `dist/`. Run it with PowerShell 7 from an x64 Visual Studio developer shell, with Inno Setup 6.7 installed:
+
+```powershell
+pwsh ci/windows.ps1
+```
+
 ### Releasing
 
 1. Set the new version in `project(lumen VERSION …)` in `CMakeLists.txt`.
 2. Add a `## <version>` section at the top of `CHANGELOG.md`.
 3. Commit, then tag and push: `git tag v<version> && git push origin v<version>`.
 
-The Release workflow checks the tag against both, builds and tests the AppImage, and publishes it with the changelog section as the notes. A tag with a dash (`v0.2.0-rc1`) becomes a prerelease.
+The Release workflow checks the tag against both, builds and tests the AppImage and the Windows installer, and publishes them with a `SHA256SUMS` file (which the update check reads) and the changelog section as the notes. The version is set in `CMakeLists.txt` only: `lumen.exe`, the installer's name and the version Windows lists all take it from there, and the Windows build stops if any of them disagrees. A tag with a dash (`v0.2.0-rc1`) becomes a prerelease.
 
 ## Planned
 
