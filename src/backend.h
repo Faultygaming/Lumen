@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
 #include <QJsonArray>
 #include <QObject>
 #include <QStringList>
@@ -246,9 +247,9 @@ private:
     bool m_inGesture = false;
     bool m_previewing = false;
     QTimer m_saveTimer;
-    // Header sizes asked for on this connection, so a server that won't take
-    // one isn't asked again and again.
-    QSet<QString> m_resizesAsked;
+    // The size each header ("key/zone") was last asked for on this
+    // connection: its size until OpenRGB's device list catches up.
+    QHash<QString, int> m_headerAsks;
     QStringList m_placedIds;
     std::unique_ptr<ScreenSource> m_screen;
 };

@@ -149,7 +149,7 @@ Backend::Backend(const Options &options, QObject *parent)
     connect(&m_client, &OpenRgbClient::devicesChanged, this, &Backend::syncDevices);
     connect(&m_client, &OpenRgbClient::stateChanged, this, [this] {
         if (m_client.state() == OpenRgbClient::Disconnected)
-            m_resizesAsked.clear();
+            m_headerAsks.clear();
     });
     connect(&m_connection, &Connection::statusChanged, this, &Backend::statusChanged);
 
@@ -338,8 +338,10 @@ void Backend::syncDevices() {
             }
             if (zone.resizable()) {
                 // OpenRGB already knows what's on this header (set in its own
-                // window): start from one strip of that length.
-                if (!hasComponents && zone.ledsCount > 0) {
+                // window): start from one strip of that length. Not when the
+                // size is one Lumen asked for: then this list may only be
+                // catching up with a strip the user has since removed.
+                if (!hasComponents && zone.ledsCount > 0 && !m_headerAsks.contains(key + '/' + zone.name)) {
                     Piece strip;
                     strip.id = newId();
                     strip.device = key;
@@ -439,9 +441,14 @@ void Backend::reconcileHeaders() {
                     want += piece.leds;
             }
             want = qBound(int(zone.ledsMin), want, int(zone.ledsMax));
-            const QString ask = QString("%1/%2/%3").arg(key, zone.name).arg(want);
-            if (want != int(zone.ledsCount) && !m_resizesAsked.contains(ask)) {
-                m_resizesAsked.insert(ask);
+            // OpenRGB sends no notice after a resize, so until the next
+            // device list the header is at the size last asked for. That also
+            // keeps a server that won't take a size from being asked again
+            // and again.
+            const QString header = key + '/' + zone.name;
+            const int current = m_headerAsks.value(header, int(zone.ledsCount));
+            if (want != current) {
+                m_headerAsks.insert(header, want);
                 m_client.resizeZone(d, z, want);
             }
         }
@@ -551,9 +558,6 @@ void Backend::loadProfile(const QString &name) {
     m_redo.clear();
     m_inGesture = false;
     m_selected.clear();
-    // The headers go back to this profile's sizes even when the same size
-    // was asked for before, under another profile.
-    m_resizesAsked.clear();
     takeControl();
     reconcileHeaders();
     m_engine.setBrightness(m_doc.brightness);

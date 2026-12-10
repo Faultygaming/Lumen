@@ -4,6 +4,7 @@
 
 - **Profiles**: whole saved setups (effect, settings, brightness, canvas, header strips, which devices are on), picked from a dropdown in the top bar, with P, or with `lumen profile <name>`. `lumen profiles` lists them.
 - Fixed: removing the last strip from a header brought a strip back on it later.
+- Fixed: changing a header's strips again before OpenRGB caught up, or undoing back to an earlier size, could leave the header at the wrong length or bring a removed strip back.
 - Fixed: a device OpenRGB finds twice on one connection, such as a wired Logitech G502 also listed as wireless, shows once.
 - The Devices tab shows header names in full.
 

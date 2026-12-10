@@ -689,6 +689,46 @@ private slots:
         QCOMPARE(header(), 0u);
     }
 
+    void aHeaderKeepsUpWithQuickEdits() {
+        // An edit before OpenRGB's device list has caught up with the last
+        // resize: the list in hand still shows the old size.
+        FakeOpenRgbServer fake;
+        fake.setDevices(FakeOpenRgbServer::demoDevices());
+        QVERIFY(fake.listen());
+        Backend backend(options(fake.port()));
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        auto header = [&] { return fake.devices()[0].zones[1].ledsCount; };
+        const int pieces = backend.pieceCount();
+
+        const QString strip = backend.addComponent("ROG Mainboard#1", "Addressable 1", "strip");
+        backend.removeComponent(strip);
+        // The list that answers the first resize, showing 20 LEDs, must not
+        // read as a header set up in OpenRGB and bring a strip back.
+        QTest::qWait(300);
+        QCOMPARE(backend.pieceCount(), pieces);
+        QCOMPARE(header(), 0u);
+    }
+
+    void aHeaderGoesBackToAnEarlierSize() {
+        FakeOpenRgbServer fake;
+        fake.setDevices(FakeOpenRgbServer::demoDevices());
+        QVERIFY(fake.listen());
+        Backend backend(options(fake.port()));
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        auto header = [&] { return fake.devices()[0].zones[1].ledsCount; };
+
+        const QString strip = backend.addComponent("ROG Mainboard#1", "Addressable 1", "strip");
+        QTRY_COMPARE(header(), 20u);
+        QTest::qWait(300);
+        backend.removeComponent(strip);
+        QTRY_COMPARE(header(), 0u);
+        QTest::qWait(300);
+        // Undo brings the strip back, so the header is asked for 20 again.
+        backend.undo();
+        QCOMPARE(backend.piece(strip) != nullptr, true);
+        QTRY_COMPARE(header(), 20u);
+    }
+
     void layoutChangesUndo() {
         FakeOpenRgbServer fake;
         fake.setDevices(FakeOpenRgbServer::demoDevices());
