@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Shows the GitHub Actions runs for a commit (default: HEAD) through the public
+# API, which needs no login: each job's state, and for a failed job its error
+# annotations (ci/windows.ps1 puts the log's last lines in one). Job logs
+# themselves need a login. The full output goes to $LOG; at most 20 lines print.
+#   tools/dev/ci-status [commit]      tools/dev/ci-status --wait [commit]
+set -euo pipefail
+repo=Faultygaming/Lumen
+wait=0
+[ "${1:-}" = --wait ] && { wait=1; shift; }
+sha="$(git rev-parse "${1:-HEAD}")"
+LOG="${LOG:-${TMPDIR:-/tmp}/lumen-ci-status.log}"
+api() { curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/$1"; }
+
+while :; do
+  runs="$(api "actions/runs?head_sha=$sha&per_page=20")"
+  pending="$(jq '[.workflow_runs[] | select(.status != "completed")] | length' <<<"$runs")"
+  count="$(jq '.workflow_runs | length' <<<"$runs")"
+  if [ "$wait" = 0 ] || { [ "$count" -gt 0 ] && [ "$pending" = 0 ]; }; then break; fi
+  sleep 60
+done
+
+{
+  echo "commit $sha"
+  jq -r '.workflow_runs[] | "\(.id) \(.name): \(.status) \(.conclusion // "")"' <<<"$runs"
+  for run in $(jq -r '.workflow_runs[].id' <<<"$runs"); do
+    jobs="$(api "actions/runs/$run/jobs?per_page=50")"
+    jq -r '.jobs[] | "  \(.name): \(.status) \(.conclusion // "")"' <<<"$jobs"
+    for job in $(jq -r '.jobs[] | select(.conclusion == "failure") | .id' <<<"$jobs"); do
+      api "check-runs/$job/annotations" | jq -r '.[] | select(.annotation_level == "failure") | "    \(.title // ""): \(.message)"'
+    done
+  done
+} >"$LOG" 2>&1
+head -n 20 "$LOG"
+[ "$(wc -l <"$LOG")" -le 20 ] || echo "... full output in $LOG"

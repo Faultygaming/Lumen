@@ -39,15 +39,15 @@ jobs:
           }
 
       - name: Toolchain
-        # vcvarsall reports success even for a toolset it doesn't have.
+        # vcvarsall reports success even for a toolset it doesn't have. The
+        # versions go in a notice, readable on the run's page without a login.
         run: |
-          "Image $env:ImageOS $env:ImageVersion"
-          $cl = (cl 2>&1 | Select-Object -First 1); $cl
-          if ($cl -notmatch '19\.44\.') { throw "cl isn't MSVC 19.44: $cl" }
-          "VCToolsVersion $env:VCToolsVersion"
-          "VCToolsRedistDir $env:VCToolsRedistDir"
-          cmake --version | Select-Object -First 1
-          "ninja $(ninja --version)"
+          $cl = Get-Command cl.exe -ErrorAction SilentlyContinue
+          $banner = if ($cl) { (& cmd /c 'cl.exe 2>&1' | Select-Object -First 1) } else { 'cl.exe is not on PATH' }
+          $info = "Image $env:ImageOS $env:ImageVersion | $banner | VCToolsVersion $env:VCToolsVersion | VCToolsRedistDir $env:VCToolsRedistDir | $(cmake --version | Select-Object -First 1) | ninja $(ninja --version)"
+          "::notice title=Toolchain::$info"
+          if ("$banner" -notmatch '19\.44\.') { "::error title=Toolchain::not MSVC 19.44: $banner"; exit 1 }
+          exit 0
 
       - name: Inno Setup 6.7.3
         # The runner's Inno Setup comes unpinned from Chocolatey (6.7.1 today).
@@ -62,8 +62,8 @@ jobs:
           # It may upgrade the preinstalled copy in place rather than use /DIR.
           $iscc = @("$dir\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } |
                   Where-Object { (Get-Item $_).VersionInfo.FileVersion -like '6.7.3*' } | Select-Object -First 1
-          if (-not $iscc) { throw 'no ISCC.exe 6.7.3 after installing it' }
-          "ISCC $iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
+          if (-not $iscc) { "::error title=Inno Setup::no ISCC.exe 6.7.3 after installing it"; exit 1 }
+          "::notice title=Inno Setup::$iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
           "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Qt archives cache
