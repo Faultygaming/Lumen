@@ -1,3 +1,4 @@
+#include <cmath>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -659,7 +660,8 @@ private slots:
         // Partway down the list, as when reaching a header near the bottom.
         const double room = list->property("contentHeight").toDouble() - list->height();
         QVERIFY2(room > 100, "the list is taller than its view");
-        list->setProperty("contentY", room / 2);
+        // A whole pixel: Windows' text metrics snap a half one.
+        list->setProperty("contentY", std::round(room / 2));
         QVERIFY(QQuickTest::qWaitForPolish(w.window));
         const double before = list->property("contentY").toDouble();
         QVERIFY(before > 50);
@@ -671,11 +673,11 @@ private slots:
         QTRY_VERIFY(w.find("place:" + id));
         QVERIFY(QQuickTest::qWaitForPolish(w.window));
         QTest::qWait(50);
-        QCOMPARE(list->property("contentY").toDouble(), before);
+        QVERIFY2(qAbs(list->property("contentY").toDouble() - before) < 1, qPrintable(QString("moved from %1 to %2").arg(before).arg(list->property("contentY").toDouble())));
         backend.setComponentLeds(id, 12);
         QVERIFY(QQuickTest::qWaitForPolish(w.window));
         QTest::qWait(50);
-        QCOMPARE(list->property("contentY").toDouble(), before);
+        QVERIFY2(qAbs(list->property("contentY").toDouble() - before) < 1, qPrintable(QString("moved from %1 to %2").arg(before).arg(list->property("contentY").toDouble())));
 
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
