@@ -135,6 +135,28 @@ private slots:
         }
     }
 
+    void aDeviceFoundTwiceIsListedOnce() {
+        auto device = [](const QString &name, const QString &location) {
+            OpenRgb::Device d;
+            d.name = name;
+            d.location = location;
+            return d;
+        };
+        QVector<OpenRgb::Device> devices{
+            device("G502", "HID: /dev/hidraw4 (Receiver) \nWireless Index: 255"),
+            device("G502", "HID: /dev/hidraw4"),
+            device("ENE DRAM", "I2C: /dev/i2c-1, address 0x71"),
+            device("ENE DRAM", "I2C: /dev/i2c-1, address 0x73"),
+            device("Strip", ""),
+            device("Strip", ""),
+        };
+        OpenRgb::hideDuplicates(devices);
+        QStringList names;
+        for (const auto &d : devices)
+            names << d.name;
+        QCOMPARE(names, QStringList({"", "G502", "ENE DRAM", "ENE DRAM", "Strip", "Strip"}));
+    }
+
     void packetsCarryTheirHeader() {
         const QByteArray bytes = packet(3, UpdateLeds, encodeUpdateLeds({color(1, 2, 3), color(4, 5, 6)}));
         Header header;

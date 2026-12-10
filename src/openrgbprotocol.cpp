@@ -360,4 +360,32 @@ QByteArray encodeResizeZone(int zone, int size) {
     return w.data;
 }
 
+namespace {
+// The connection itself: "HID: /dev/hidraw4" out of
+// "HID: /dev/hidraw4 (Receiver)\nWireless Index: 255".
+QString baseLocation(const QString &location) {
+    QString base = location.section('\n', 0, 0);
+    if (const int paren = base.indexOf(" ("); paren >= 0)
+        base.truncate(paren);
+    return base.trimmed();
+}
+} // namespace
+
+void hideDuplicates(QVector<Device> &devices) {
+    for (int i = 0; i < devices.size(); ++i) {
+        const QString base = baseLocation(devices[i].location);
+        if (devices[i].name.isEmpty() || base.isEmpty())
+            continue;
+        for (int j = i + 1; j < devices.size(); ++j) {
+            if (devices[j].name != devices[i].name || baseLocation(devices[j].location) != base)
+                continue;
+            // Keep the one found the plain way, without the extra path.
+            const bool keepLater = devices[j].location.trimmed() == base && devices[i].location.trimmed() != base;
+            devices[keepLater ? i : j].name.clear();
+            if (keepLater)
+                break;
+        }
+    }
+}
+
 } // namespace OpenRgb

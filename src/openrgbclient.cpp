@@ -168,6 +168,7 @@ void OpenRgbClient::handle(const Header &header, const QByteArray &payload) {
         // A device the client couldn't read keeps its place, so the indexes
         // still match the server's, but has no name and no LEDs: nothing
         // uses it.
+        hideDuplicates(m_incoming);
         m_devices = m_incoming;
         setState(Connected);
         emit devicesChanged();

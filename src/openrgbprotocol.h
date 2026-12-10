@@ -124,6 +124,9 @@ QByteArray u32(quint32 value);
 
 // A REQUEST_CONTROLLER_DATA reply, including its leading data_size.
 bool parseDevice(const QByteArray &payload, quint32 version, Device *device);
+// Clears the name of a device that is another one found a second way, such
+// as a wired Logitech mouse OpenRGB also lists as behind a wireless receiver.
+void hideDuplicates(QVector<Device> &devices);
 QByteArray encodeDevice(const Device &device, quint32 version);
 
 QByteArray encodeUpdateLeds(const QVector<quint32> &colors);
