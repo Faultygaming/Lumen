@@ -155,7 +155,10 @@ Item {
                                     text: zoneBlock.zone.name
                                     font.pixelSize: 13
                                     font.bold: true
-                                    elide: Text.ElideRight
+                                    // Header names differ only at the end
+                                    // ("... Header 1", "... Header 2"), so cut
+                                    // short they all look alike.
+                                    wrapMode: Text.Wrap
                                 }
                                 Label {
                                     Layout.fillWidth: true
