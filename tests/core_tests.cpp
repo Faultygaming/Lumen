@@ -16,6 +16,7 @@
 #include "screenfeed.h"
 #include "fakescreen.h"
 #include "backend.h"
+#include "devicemodel.h"
 #include "connection.h"
 #include "effects.h"
 #include "fakeopenrgb.h"
@@ -436,6 +437,32 @@ private slots:
         Backend backend(o);
         backend.setStartAtLogin(true);
         QVERIFY(!backend.startAtLogin());
+    }
+
+    void deviceModelUpdatesRowsInPlace() {
+        DeviceModel model;
+        QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        const auto device = [](const QString &key, int leds) { return QVariantMap{{"key", key}, {"ledCount", leds}}; };
+        model.refresh({device("a", 1), device("b", 2)});
+        QCOMPARE(reset.count(), 1);
+        QCOMPARE(model.rowCount(), 2);
+        const int role = model.roleNames().key("modelData");
+        QCOMPARE(model.data(model.index(1), role).toMap().value("ledCount").toInt(), 2);
+
+        // The same devices: only the changed row, no reset.
+        model.refresh({device("a", 1), device("b", 7)});
+        QCOMPARE(reset.count(), 1);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.first().at(0).toModelIndex().row(), 1);
+        QCOMPARE(model.data(model.index(1), role).toMap().value("ledCount").toInt(), 7);
+        model.refresh({device("a", 1), device("b", 7)});
+        QCOMPARE(changed.count(), 1);
+
+        // A device that comes or goes resets the list.
+        model.refresh({device("a", 1)});
+        QCOMPARE(reset.count(), 2);
+        QCOMPARE(model.rowCount(), 1);
     }
 
     void instanceNameIsPerUser() {

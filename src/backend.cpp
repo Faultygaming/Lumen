@@ -145,6 +145,7 @@ Backend::Backend(const Options &options, QObject *parent)
     connect(&m_saveTimer, &QTimer::timeout, this, &Backend::save);
 
     connect(&m_client, &OpenRgbClient::devicesChanged, this, &Backend::syncDevices);
+    connect(this, &Backend::devicesChanged, this, [this] { m_deviceModel.refresh(devices()); });
     connect(&m_client, &OpenRgbClient::stateChanged, this, [this] {
         if (m_client.state() == OpenRgbClient::Disconnected)
             m_headerAsks.clear();

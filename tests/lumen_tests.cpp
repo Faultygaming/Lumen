@@ -602,6 +602,50 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void deviceListKeepsItsPlaceWhenAHeaderChanges() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        Backend &backend = *w.backend;
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        QTest::keyClick(w.window, Qt::Key_D);
+        auto *list = w.find("deviceList");
+        QTRY_VERIFY(list && list->isVisible());
+        QVERIFY(QQuickTest::qWaitForPolish(w.window));
+
+        QString key, zone;
+        for (const QVariant &device : backend.devices())
+            for (const QVariant &z : device.toMap().value("zones").toList())
+                if (key.isEmpty() && z.toMap().value("resizable").toBool() && z.toMap().value("free").toInt() > 30) {
+                    key = device.toMap().value("key").toString();
+                    zone = z.toMap().value("name").toString();
+                }
+        QVERIFY2(!key.isEmpty(), "the demo devices have a header with room");
+
+        // Partway down the list, as when reaching a header near the bottom.
+        const double room = list->property("contentHeight").toDouble() - list->height();
+        QVERIFY2(room > 100, "the list is taller than its view");
+        list->setProperty("contentY", room / 2);
+        QVERIFY(QQuickTest::qWaitForPolish(w.window));
+        const double before = list->property("contentY").toDouble();
+        QVERIFY(before > 50);
+
+        // Adding a strip and changing its length leave the list where it was.
+        const QString id = backend.addComponent(key, zone, "strip");
+        QVERIFY(!id.isEmpty());
+        // The card shows the new strip: updated in place, not left stale.
+        QTRY_VERIFY(w.find("place:" + id));
+        QVERIFY(QQuickTest::qWaitForPolish(w.window));
+        QTest::qWait(50);
+        QCOMPARE(list->property("contentY").toDouble(), before);
+        backend.setComponentLeds(id, 12);
+        QVERIFY(QQuickTest::qWaitForPolish(w.window));
+        QTest::qWait(50);
+        QCOMPARE(list->property("contentY").toDouble(), before);
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void menuFitsItsItems() {
         Window w(true);
         QVERIFY(w.window);

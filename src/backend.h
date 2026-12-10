@@ -11,6 +11,7 @@
 #include <functional>
 
 #include "connection.h"
+#include "devicemodel.h"
 #include "engine.h"
 #include "layout.h"
 #include "openrgbclient.h"
@@ -30,6 +31,8 @@ class Backend : public QObject {
     Q_PROPERTY(int deviceCount READ deviceCount NOTIFY devicesChanged)
     Q_PROPERTY(int ledCount READ ledCount NOTIFY devicesChanged)
     Q_PROPERTY(QObject *pieces READ pieces CONSTANT)
+    // The same devices as a model the Devices list updates in place.
+    Q_PROPERTY(QObject *deviceModel READ deviceModel CONSTANT)
     Q_PROPERTY(int placedCount READ placedCount NOTIFY layoutChanged)
     Q_PROPERTY(int pieceCount READ pieceCount NOTIFY layoutChanged)
     // Which pieces are on the canvas, apart from the device list, so a drag
@@ -86,6 +89,7 @@ public:
     int deviceCount() const;
     int ledCount() const;
     QObject *pieces() { return &m_pieces; }
+    QObject *deviceModel() { return &m_deviceModel; }
     int placedCount() const;
     int pieceCount() const { return m_pieces.rowCount(); }
     QStringList placedIds() const { return m_placedIds; }
@@ -237,6 +241,7 @@ private:
     Connection m_connection;
     Engine m_engine;
     PieceModel m_pieces;
+    DeviceModel m_deviceModel;
     QStringList m_keys;
     QString m_selected;
     QVector<QColor> m_palette;

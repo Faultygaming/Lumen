@@ -17,7 +17,9 @@ Item {
         anchors.margins: 10
         clip: true
         spacing: 10
-        model: backend.devices
+        // A model that updates cards in place, so the list keeps its place
+        // when a header's strips change.
+        model: backend.deviceModel
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
