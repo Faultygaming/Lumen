@@ -14,6 +14,7 @@ It reaches the hardware through [OpenRGB](https://openrgb.org)'s SDK server. Whe
 - **The canvas**: drag a device to move it, pull its round handle to turn it, and pull its corner to resize it. Double-click a device to flash its lights, so you can tell which one is which in the case.
 - **When Lumen quits**: each device card says what the device shows once Lumen lets go of it. By default it goes back to the effect it had before. Some controllers, such as ASUS's USB Aura, can't report that effect, so pick one of the device's own modes, keep the last colors, or turn it off.
 - **Fans and strips on ARGB headers**: OpenRGB can't tell what is plugged into a mainboard's addressable header. Use *+ Fan* and *+ Strip* under the header to add them, then set each one's LED count and shape (line, ring, grid or point) in the right pane.
+- **Profiles**: the dropdown in the top bar holds whole saved setups: the effect and its settings, brightness, the canvas, the strips on each header, and which devices are on. *Save as a new profile* copies what you have now; after that, changes go into the active profile as you make them. Switch from the dropdown, or with `lumen profile <name>` (handy on a key binding). What each device does when Lumen quits is shared by all profiles.
 
 Lumen keeps running after its window closes, so the effect keeps playing. *Start with the desktop* in the ⋮ menu starts it without a window when you log in.
 
@@ -25,6 +26,7 @@ Lumen keeps running after its window closes, so the effect keeps playing. *Start
 | `[` `]` | Previous or next effect |
 | `+` `-` | Brighter or dimmer |
 | `E` `D` | Show the effects or the devices |
+| `P` | Pick a profile |
 | `Tab` | Select the next device on the canvas |
 | Arrows | Move the selected device (with `Shift`, further) |
 | `R` | Turn the selected device (with `Shift`, the other way) |
@@ -51,11 +53,13 @@ lumen status [--json]      # the connection, the devices and the effect
 lumen effects              # list the effects
 lumen effect fire          # play an effect
 lumen brightness 60        # 0 to 100
+lumen profiles             # list the saved profiles
+lumen profile "Movie night"  # switch to one
 lumen on | off | toggle
 lumen quit                 # hand the lights back and stop
 ```
 
-The effects are `rainbow`, `theme`, `aurora`, `gradient`, `spiral`, `fire`, `ripples`, `stars`, `scanner`, `breathing`, `cycle` and `solid`.
+The effects are `rainbow`, `theme`, `aurora`, `gradient`, `spiral`, `fire`, `ripples`, `stars`, `scanner`, `breathing`, `cycle`, `solid` and `screen`.
 
 ## Installing
 

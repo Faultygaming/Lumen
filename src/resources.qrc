@@ -10,6 +10,7 @@
         <file alias="ParamControl.qml">ParamControl.qml</file>
         <file alias="PieceFrame.qml">PieceFrame.qml</file>
         <file alias="MonitorFrame.qml">MonitorFrame.qml</file>
+        <file alias="ProfileDialog.qml">ProfileDialog.qml</file>
         <file alias="PieceGhost.qml">PieceGhost.qml</file>
         <file alias="PieceSettings.qml">PieceSettings.qml</file>
         <file alias="SidePane.qml">SidePane.qml</file>

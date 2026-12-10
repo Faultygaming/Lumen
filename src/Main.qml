@@ -25,7 +25,7 @@ ApplicationWindow {
     // Single-key shortcuts are off while a field (a hex color, an LED count)
     // has the keyboard.
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
-    readonly property bool keys: !typing && !help.opened
+    readonly property bool keys: !typing && !help.opened && !profileDialog.opened
 
     // Previews only move while the window is in front.
     Binding {
@@ -41,6 +41,7 @@ ApplicationWindow {
     Shortcut { sequence: "E"; enabled: win.keys; onActivated: win.sideTab = 0 }
     Shortcut { sequence: "D"; enabled: win.keys; onActivated: win.sideTab = 1 }
     Shortcut { sequence: "]"; enabled: win.keys; onActivated: backend.stepEffect(1) }
+    Shortcut { sequence: "P"; enabled: win.keys; onActivated: topBar.openProfiles() }
     Shortcut { sequence: "["; enabled: win.keys; onActivated: backend.stepEffect(-1) }
     Shortcut { sequences: ["+", "="]; enabled: win.keys; onActivated: backend.brightness = Math.min(100, backend.brightness + 10) }
     Shortcut { sequence: "-"; enabled: win.keys; onActivated: backend.brightness = Math.max(0, backend.brightness - 10) }
@@ -75,8 +76,10 @@ ApplicationWindow {
             spacing: 0
 
             TopBar {
+                id: topBar
                 Layout.fillWidth: true
                 onHelpRequested: help.open()
+                onProfileRequested: mode => profileDialog.ask(mode)
             }
 
             RowLayout {
@@ -126,6 +129,11 @@ ApplicationWindow {
         objectName: "ghost"
     }
 
+    ProfileDialog {
+        id: profileDialog
+        rightToLeft: win.rightToLeft
+    }
+
     Popup {
         id: help
         objectName: "help"
@@ -159,6 +167,7 @@ ApplicationWindow {
                     { keys: "[  ]", action: qsTr("Previous or next effect") },
                     { keys: "+  −", action: qsTr("Brighter or dimmer") },
                     { keys: "E  D", action: qsTr("Show the effects or the devices") },
+                    { keys: "P", action: qsTr("Pick a profile") },
                     { keys: "Tab", action: qsTr("Select the next device on the canvas") },
                     { keys: "← → ↑ ↓", action: qsTr("Move the selected device (with Shift, further)") },
                     { keys: "R", action: qsTr("Turn the selected device (with Shift, the other way)") },

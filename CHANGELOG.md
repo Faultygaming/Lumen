@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Profiles**: whole saved setups (effect, settings, brightness, canvas, header strips, which devices are on), picked from a dropdown in the top bar, with P, or with `lumen profile <name>`. `lumen profiles` lists them.
+- Fixed: removing the last strip from a header brought a strip back on it later.
+- Fixed: a device OpenRGB finds twice on one connection, such as a wired Logitech G502 also listed as wireless, shows once.
+- The Devices tab shows header names in full.
+
 ## 0.2.0
 
 - **Screen glow**, a new effect: the picture on your monitor carried out onto the lights around it. Place the screen frame on the canvas where your monitor sits. The desktop asks once which screen to share and remembers the answer.

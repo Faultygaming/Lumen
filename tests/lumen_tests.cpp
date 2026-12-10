@@ -588,6 +588,48 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void profilesAreMadeAndPickedFromTheTopBar() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        Backend &backend = *w.backend;
+        auto *button = w.find("profileButton");
+        QVERIFY(button);
+        QVERIFY(button->property("text").toString().startsWith("Default"));
+        backend.selectEffect("fire");
+
+        auto openMenu = [&] {
+            QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(button));
+            QTRY_VERIFY(w.window->findChild<QObject *>("profileMenu")->property("opened").toBool());
+            QVERIFY(QQuickTest::qWaitForPolish(w.window));
+        };
+        openMenu();
+        QTRY_VERIFY(w.find("newProfile"));
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(w.find("newProfile")));
+        auto *dialog = w.window->findChild<QObject *>("profileDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *field = w.find("profileName");
+        QTRY_VERIFY(field->hasActiveFocus());
+        // Typing a name must not reach the single-key shortcuts.
+        const bool lights = backend.lightsOn();
+        for (const char c : QByteArray("Movie night"))
+            QTest::keyClick(w.window, c);
+        QCOMPARE(backend.lightsOn(), lights);
+        QTest::keyClick(w.window, Qt::Key_Return);
+        QTRY_COMPARE(backend.profile(), QString("Movie night"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        backend.selectEffect("aurora");
+
+        openMenu();
+        QTRY_VERIFY(w.find("profile:Default"));
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(w.find("profile:Default")));
+        QTRY_COMPARE(backend.profile(), QString("Default"));
+        QCOMPARE(backend.effect(), QString("fire"));
+        QTRY_VERIFY(button->property("text").toString().startsWith("Default"));
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void screenFrameIsDraggedOnTheCanvas() {
         Window w(true);
         QVERIFY(w.window);

@@ -79,6 +79,38 @@ void Document::setCanvasJson(const QJsonObject &json) {
     screen = ScreenFrame::fromJson(json.value("screen").toObject());
 }
 
+QJsonObject Document::profileJson() const {
+    QJsonObject paramsJson;
+    for (auto it = params.begin(); it != params.end(); ++it)
+        paramsJson.insert(it.key(), QJsonObject::fromVariantMap(it.value()));
+    QJsonObject enabled;
+    for (auto it = devices.begin(); it != devices.end(); ++it)
+        enabled.insert(it.key(), it->enabled);
+    return {{"effect", effect},    {"params", paramsJson}, {"brightness", brightness}, {"lightsOn", lightsOn},
+            {"enabled", enabled}, {"pieces", piecesJson()}, {"screen", screen.toJson()}};
+}
+
+void Document::applyProfile(const QJsonObject &json) {
+    const Document fresh;
+    effect = json.value("effect").toString(fresh.effect);
+    params.clear();
+    const QJsonObject paramsJson = json.value("params").toObject();
+    for (auto it = paramsJson.begin(); it != paramsJson.end(); ++it)
+        params.insert(it.key(), it.value().toObject().toVariantMap());
+    brightness = qBound(0, json.value("brightness").toInt(100), 100);
+    lightsOn = json.value("lightsOn").toBool(true);
+    // A device the profile has never seen starts on, as a new device does.
+    const QJsonObject enabled = json.value("enabled").toObject();
+    for (auto it = devices.begin(); it != devices.end(); ++it)
+        it->enabled = enabled.value(it.key()).toBool(true);
+    for (auto it = enabled.begin(); it != enabled.end(); ++it) {
+        if (!devices.contains(it.key()))
+            devices.insert(it.key(), {it.value().toBool(true), {}, {}});
+    }
+    setPiecesJson(json.value("pieces").toArray());
+    screen = ScreenFrame::fromJson(json.value("screen").toObject());
+}
+
 QJsonObject Document::toJson() const {
     QJsonObject paramsJson;
     for (auto it = params.begin(); it != params.end(); ++it)
@@ -97,6 +129,12 @@ QJsonObject Document::toJson() const {
                      {"screen", screen.toJson()}};
     if (!screenToken.isEmpty())
         json.insert("screenToken", screenToken);
+    QJsonObject saved;
+    for (auto it = profiles.begin(); it != profiles.end(); ++it)
+        saved.insert(it.key(), it.key() == profile ? profileJson() : it.value());
+    saved.insert(profile, profileJson());
+    json.insert("profile", profile);
+    json.insert("profiles", saved);
     return json;
 }
 
@@ -117,6 +155,16 @@ Document Document::fromJson(const QJsonObject &json) {
     d.setPiecesJson(json.value("pieces").toArray());
     d.screen = ScreenFrame::fromJson(json.value("screen").toObject());
     d.screenToken = json.value("screenToken").toString();
+    const QJsonObject saved = json.value("profiles").toObject();
+    for (auto it = saved.begin(); it != saved.end(); ++it) {
+        if (!it.key().trimmed().isEmpty())
+            d.profiles.insert(it.key(), it.value().toObject());
+    }
+    if (const QString active = json.value("profile").toString().trimmed(); !active.isEmpty())
+        d.profile = active;
+    // The top level is the active profile as last saved; a file from before
+    // profiles becomes the one profile.
+    d.profiles.insert(d.profile, d.profileJson());
     return d;
 }
 

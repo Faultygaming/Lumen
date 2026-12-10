@@ -45,6 +45,8 @@ const char *Usage = "Usage: lumen [--background] [--demo]\n"
                     "  effects             list the effects\n"
                     "  effect <name>       play an effect\n"
                     "  brightness <0-100>  set the brightness\n"
+                    "  profiles            list the saved profiles\n"
+                    "  profile <name>      switch to a saved profile\n"
                     "  on | off | toggle   turn the lights on or off\n"
                     "  quit                hand the lights back to the devices and stop\n";
 
@@ -73,13 +75,16 @@ int runCommand(int argc, char *argv[]) {
     }
 
     QJsonObject request{{"cmd", command}};
-    if (command == "effect" || command == "brightness") {
+    if (command == "effect" || command == "brightness" || command == "profile") {
         if (args.size() < 3) {
             print(QString("lumen %1: needs a value. See lumen --help.\n").arg(command), stderr);
             return 1;
         }
-        request.insert("value", args[2]);
+        // A profile name may have spaces, quoted or not.
+        request.insert("value", command == "profile" ? args.mid(2).join(' ') : args[2]);
     }
+    if (command == "profiles")
+        request.insert("cmd", "status");
     QJsonObject reply;
     if (!Instance::send(request, &reply)) {
         print("Lumen isn't running. Start it with: lumen --background\n", stderr);
@@ -89,16 +94,22 @@ int runCommand(int argc, char *argv[]) {
         print(reply.value("error").toString("lumen: that didn't work") + "\n", stderr);
         return 1;
     }
+    if (command == "profiles") {
+        const QJsonObject status = reply.value("status").toObject();
+        for (const QJsonValue &name : status.value("profiles").toArray())
+            print(name.toString() + (name.toString() == status.value("profile").toString() ? "  (active)\n" : "\n"));
+        return 0;
+    }
     if (command == "status") {
         if (args.contains("--json")) {
             print(QJsonDocument(reply.value("status").toObject()).toJson(QJsonDocument::Indented));
             return 0;
         }
         const QJsonObject status = reply.value("status").toObject();
-        print(QString("OpenRGB: %1\nEffect: %2, brightness %3%, lights %4\n")
+        print(QString("OpenRGB: %1\nProfile: %5\nEffect: %2, brightness %3%, lights %4\n")
                   .arg(status.value("status").toString(), status.value("effect").toString())
                   .arg(status.value("brightness").toInt())
-                  .arg(status.value("lightsOn").toBool() ? "on" : "off"));
+                  .arg(status.value("lightsOn").toBool() ? "on" : "off", status.value("profile").toString()));
         for (const QJsonValue &device : status.value("devices").toArray()) {
             const QJsonObject d = device.toObject();
             print(QString("  %1 (%2, %3 LEDs)%4\n")
@@ -228,6 +239,11 @@ int runApp(int argc, char *argv[]) {
             backend.selectEffect(value);
             return {{"ok", true}};
         }
+        if (cmd == "profile") {
+            if (!backend.switchProfile(value))
+                return {{"ok", false}, {"error", QString("lumen: no profile called %1. See lumen profiles.").arg(value)}};
+            return {{"ok", true}};
+        }
         if (cmd == "brightness") {
             bool ok = false;
             const int percent = value.toInt(&ok);
@@ -286,7 +302,7 @@ int runApp(int argc, char *argv[]) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-    static const QStringList commands = {"status", "effects", "effect", "brightness", "on",     "off",
+    static const QStringList commands = {"status", "effects", "effect", "brightness", "profiles", "profile", "on", "off",
                                          "toggle", "quit",    "help",   "--help",     "-h", "--version"};
     if (argc > 1 && commands.contains(QString::fromLocal8Bit(argv[1])))
         return runCommand(argc, argv);

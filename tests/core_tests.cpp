@@ -135,6 +135,93 @@ private slots:
         }
     }
 
+    void profilesSwitchTheWholeSetup() {
+        FakeOpenRgbServer fake;
+        fake.setDevices(FakeOpenRgbServer::demoDevices());
+        QVERIFY(fake.listen());
+        QTemporaryDir dir;
+        const QString config = dir.filePath("lumen.json");
+        Backend backend(options(fake.port(), config));
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        auto header = [&] { return fake.devices()[0].zones[1].ledsCount; };
+        const QString board = "ROG Mainboard#1";
+
+        QCOMPARE(backend.profiles(), QStringList{"Default"});
+        const QString strip = backend.addComponent(board, "Addressable 1", "strip");
+        QTRY_COMPARE(header(), 20u);
+        backend.selectEffect("fire");
+        backend.setBrightness(40);
+        backend.setQuitMode(board, "off");
+        const int pieces = backend.pieceCount();
+
+        QVERIFY(backend.saveProfileAs("  Party "));
+        QCOMPARE(backend.profile(), QString("Party"));
+        QCOMPARE(backend.profiles(), QStringList({"Default", "Party"}));
+        backend.removeComponent(strip);
+        QTRY_COMPARE(header(), 0u);
+        backend.selectEffect("aurora");
+        backend.setBrightness(80);
+        backend.setDeviceEnabled("Radeon Graphics Card#1", false);
+
+        QVERIFY(backend.switchProfile("Default"));
+        QCOMPARE(backend.effect(), QString("fire"));
+        QCOMPARE(backend.brightness(), 40);
+        QCOMPARE(backend.pieceCount(), pieces);
+        QTRY_COMPARE(header(), 20u);
+        QVERIFY(!backend.canUndo());
+        QVERIFY(backend.selected().isEmpty());
+
+        // Back and forth: the header is resized again each time.
+        QVERIFY(backend.switchProfile("Party"));
+        QCOMPARE(backend.effect(), QString("aurora"));
+        QTRY_COMPARE(header(), 0u);
+        // A fresh device list must not give the emptied header a strip.
+        fake.setDevices(fake.devices());
+        QTest::qWait(300);
+        QCOMPARE(backend.pieceCount(), pieces - 1);
+        QVERIFY(backend.switchProfile("Default"));
+        QTRY_COMPARE(header(), 20u);
+
+        // The quit choice belongs to the device, not to a profile.
+        for (const QVariant &device : backend.devices()) {
+            const QVariantMap map = device.toMap();
+            if (map.value("key") == board)
+                QCOMPARE(map.value("quitMode").toString(), QString("off"));
+            if (map.value("key") == "Radeon Graphics Card#1")
+                QVERIFY(map.value("enabled").toBool());
+        }
+        QVERIFY(!backend.switchProfile("Nope"));
+
+        Backend again(options(fake.port(), config));
+        QTRY_COMPARE(again.status(), QString("connected"));
+        QCOMPARE(again.profiles(), QStringList({"Default", "Party"}));
+        QCOMPARE(again.profile(), QString("Default"));
+        QCOMPARE(again.effect(), QString("fire"));
+        QVERIFY(again.switchProfile("Party"));
+        QCOMPARE(again.brightness(), 80);
+    }
+
+    void profileNamesStayUsable() {
+        FakeOpenRgbServer fake;
+        fake.setDevices(FakeOpenRgbServer::demoDevices());
+        QVERIFY(fake.listen());
+        Backend backend(options(fake.port()));
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        QVERIFY(!backend.saveProfileAs("   "));
+        QVERIFY(!backend.saveProfileAs("Default"));
+        QVERIFY(!backend.deleteProfile("Default"));
+        QVERIFY(backend.saveProfileAs("Movie"));
+        backend.selectEffect("screen");
+        QVERIFY(backend.renameProfile("Film"));
+        QCOMPARE(backend.profiles(), QStringList({"Default", "Film"}));
+        QVERIFY(!backend.renameProfile("Default"));
+        // Deleting the active profile moves to another one.
+        QVERIFY(backend.deleteProfile("Film"));
+        QCOMPARE(backend.profile(), QString("Default"));
+        QVERIFY(backend.effect() != "screen");
+        QCOMPARE(backend.profiles(), QStringList{"Default"});
+    }
+
     void aDeviceFoundTwiceIsListedOnce() {
         auto device = [](const QString &name, const QString &location) {
             OpenRgb::Device d;

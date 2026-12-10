@@ -53,6 +53,8 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap screenFrame READ screenFrame NOTIFY screenFrameChanged)
     Q_PROPERTY(QString screenState READ screenState NOTIFY screenStateChanged)
     Q_PROPERTY(QString screenDetail READ screenDetail NOTIFY screenStateChanged)
+    Q_PROPERTY(QStringList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QString profile READ profile NOTIFY profilesChanged)
 
 public:
     struct Options {
@@ -134,6 +136,15 @@ public:
     Q_INVOKABLE void setDeviceEnabled(const QString &key, bool enabled);
     // "", "keep", "off" or "mode:<name>"; see DeviceSettings::quitMode.
     Q_INVOKABLE void setQuitMode(const QString &key, const QString &mode);
+
+    // Profiles: whole saved setups. Changes go into the active one.
+    Q_INVOKABLE bool switchProfile(const QString &name);
+    // Copies the current setup under a new name and makes it active.
+    Q_INVOKABLE bool saveProfileAs(const QString &name);
+    Q_INVOKABLE bool renameProfile(const QString &name);
+    Q_INVOKABLE bool deleteProfile(const QString &name);
+    // Whether a name can be given to a new or renamed profile.
+    Q_INVOKABLE bool profileNameFree(const QString &name) const;
     Q_INVOKABLE QString addComponent(const QString &deviceKey, const QString &zone, const QString &kind);
     Q_INVOKABLE void removeComponent(const QString &id);
     Q_INVOKABLE void setComponentLeds(const QString &id, int leds);
@@ -162,6 +173,8 @@ public:
     // "off", "asking", "live", "refused", "unavailable" or "failed".
     QString screenState() const;
     QString screenDetail() const { return m_screen ? m_screen->detail() : QString(); }
+    QStringList profiles() const;
+    QString profile() const { return m_doc.profile; }
     const Document &document() const { return m_doc; }
     const Piece *piece(const QString &id) const;
     QString pieceLabel(const Piece &piece) const;
@@ -186,6 +199,7 @@ signals:
     void quitRequested();
     void screenFrameChanged();
     void screenStateChanged();
+    void profilesChanged();
 
 private:
     void syncDevices();
@@ -203,6 +217,7 @@ private:
     void scheduleSave();
     void save();
     void applyEffect();
+    void loadProfile(const QString &name);
     // Captures the screen while Screen glow plays with the lights on, and
     // only then.
     void updateScreen();

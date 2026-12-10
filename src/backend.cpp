@@ -139,6 +139,9 @@ Backend::Backend(const Options &options, QObject *parent)
         m_doc.pieces << strip;
     }
 
+    // A first run, or a file from before profiles, has one profile.
+    m_doc.profiles.insert(m_doc.profile, m_doc.profileJson());
+
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(500);
     connect(&m_saveTimer, &QTimer::timeout, this, &Backend::save);
@@ -478,6 +481,94 @@ void Backend::setQuitMode(const QString &key, const QString &mode) {
     m_doc.devices[key].quitMode = mode;
     emit devicesChanged();
     scheduleSave();
+}
+
+// --- Profiles ----------------------------------------------------------
+
+QStringList Backend::profiles() const {
+    QStringList names = m_doc.profiles.keys();
+    std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) { return a.localeAwareCompare(b) < 0; });
+    return names;
+}
+
+bool Backend::profileNameFree(const QString &name) const {
+    const QString trimmed = name.trimmed();
+    return !trimmed.isEmpty() && !m_doc.profiles.contains(trimmed);
+}
+
+bool Backend::switchProfile(const QString &name) {
+    if (!m_doc.profiles.contains(name))
+        return false;
+    if (name != m_doc.profile) {
+        m_doc.profiles[m_doc.profile] = m_doc.profileJson();
+        loadProfile(name);
+    }
+    return true;
+}
+
+bool Backend::saveProfileAs(const QString &name) {
+    if (!profileNameFree(name))
+        return false;
+    m_doc.profiles[m_doc.profile] = m_doc.profileJson();
+    m_doc.profile = name.trimmed();
+    m_doc.profiles[m_doc.profile] = m_doc.profileJson();
+    emit profilesChanged();
+    save();
+    return true;
+}
+
+bool Backend::renameProfile(const QString &name) {
+    if (!profileNameFree(name))
+        return false;
+    m_doc.profiles.remove(m_doc.profile);
+    m_doc.profile = name.trimmed();
+    m_doc.profiles[m_doc.profile] = m_doc.profileJson();
+    emit profilesChanged();
+    save();
+    return true;
+}
+
+bool Backend::deleteProfile(const QString &name) {
+    if (!m_doc.profiles.contains(name) || m_doc.profiles.size() < 2)
+        return false;
+    m_doc.profiles.remove(name);
+    if (name == m_doc.profile)
+        loadProfile(profiles().constFirst());
+    else
+        emit profilesChanged();
+    save();
+    return true;
+}
+
+// Everything a whole new document needs, in the order start-up does it.
+void Backend::loadProfile(const QString &name) {
+    m_doc.profile = name;
+    m_doc.applyProfile(m_doc.profiles.value(name));
+    if (!Effects::exists(m_doc.effect))
+        m_doc.effect = Effects::ids().constFirst();
+    // Undo would bring back the other profile's pieces.
+    m_undo.clear();
+    m_redo.clear();
+    m_inGesture = false;
+    m_selected.clear();
+    // The headers go back to this profile's sizes even when the same size
+    // was asked for before, under another profile.
+    m_resizesAsked.clear();
+    takeControl();
+    reconcileHeaders();
+    m_engine.setBrightness(m_doc.brightness);
+    m_engine.setLightsOn(m_doc.lightsOn);
+    applyEffect();
+    screenFrameMoved();
+    relayout();
+    emit profilesChanged();
+    emit effectChanged();
+    emit effectValuesChanged();
+    emit brightnessChanged();
+    emit lightsOnChanged();
+    emit devicesChanged();
+    emit historyChanged();
+    save();
 }
 
 // --- Effects -----------------------------------------------------------
@@ -1064,7 +1155,8 @@ QJsonObject Backend::statusJson() const {
                                {"enabled", map.value("enabled").toBool()}};
     }
     return {{"status", status()},  {"effect", m_doc.effect},       {"brightness", m_doc.brightness},
-            {"lightsOn", m_doc.lightsOn}, {"devices", devices}};
+            {"lightsOn", m_doc.lightsOn}, {"devices", devices}, {"profile", m_doc.profile},
+            {"profiles", QJsonArray::fromStringList(profiles())}};
 }
 
 void Backend::shutdown() {

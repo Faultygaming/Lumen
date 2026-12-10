@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QMap>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointF>
@@ -71,8 +72,16 @@ struct Document {
     // The desktop portal's token for the screen picked last time, so the
     // picker isn't shown again; empty asks.
     QString screenToken;
+    // Saved setups. The live document is the active one; the others wait
+    // in their saved form. The globals above (each device's quit choice and
+    // the mode it had before Lumen, the screen token) are shared by all.
+    QString profile = "Default";
+    QMap<QString, QJsonObject> profiles;
 
     QJsonObject toJson() const;
+    // What a profile holds: everything but the globals.
+    QJsonObject profileJson() const;
+    void applyProfile(const QJsonObject &json);
     static Document fromJson(const QJsonObject &json);
     QJsonArray piecesJson() const;
     void setPiecesJson(const QJsonArray &json);

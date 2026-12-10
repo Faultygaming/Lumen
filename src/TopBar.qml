@@ -11,6 +11,10 @@ Rectangle {
     color: theme.colors.darker_background || theme.colors.dark_background || theme.background
 
     signal helpRequested()
+    // "new", "rename" or "delete": the profile dialog to show.
+    signal profileRequested(string mode)
+
+    function openProfiles() { profileMenu.open() }
 
     readonly property color statusColor: {
         switch (backend.status) {
@@ -86,6 +90,66 @@ Rectangle {
         }
 
         Item { Layout.fillWidth: true }
+
+        ToolButton {
+            objectName: "profileButton"
+            text: backend.profile + "  ▾"
+            font.pixelSize: 13
+            Layout.maximumWidth: 240
+            Material.roundedScale: theme.radius
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Profile: a whole saved setup")
+            onClicked: profileMenu.open()
+
+            Menu {
+                id: profileMenu
+                objectName: "profileMenu"
+                y: parent.height
+                width: {
+                    let widest = 0
+                    for (let i = 0; i < count; ++i) {
+                        const entry = itemAt(i)
+                        if (entry)
+                            widest = Math.max(widest, entry.implicitWidth)
+                    }
+                    return Math.max(200, widest + leftPadding + rightPadding)
+                }
+                Material.roundedScale: theme.radius
+
+                Instantiator {
+                    model: backend.profiles
+                    delegate: MenuItem {
+                        required property string modelData
+                        objectName: "profile:" + modelData
+                        text: modelData
+                        checkable: true
+                        checked: modelData === backend.profile
+                        onTriggered: {
+                            backend.switchProfile(modelData)
+                            // A click toggles the box; the active profile decides it.
+                            checked = Qt.binding(() => modelData === backend.profile)
+                        }
+                    }
+                    onObjectAdded: (index, object) => profileMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => profileMenu.removeItem(object)
+                }
+                MenuSeparator {}
+                MenuItem {
+                    objectName: "newProfile"
+                    text: qsTr("Save as a new profile…")
+                    onTriggered: bar.profileRequested("new")
+                }
+                MenuItem {
+                    text: qsTr("Rename “%1”…").arg(backend.profile)
+                    onTriggered: bar.profileRequested("rename")
+                }
+                MenuItem {
+                    text: qsTr("Delete “%1”…").arg(backend.profile)
+                    enabled: backend.profiles.length > 1
+                    onTriggered: bar.profileRequested("delete")
+                }
+            }
+        }
 
         ToolButton {
             objectName: "undoButton"
