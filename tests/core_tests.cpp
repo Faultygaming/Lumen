@@ -560,6 +560,26 @@ private slots:
         QCOMPARE(backend.pieceCount(), 8);
     }
 
+    void anEmptiedHeaderStaysEmpty() {
+        FakeOpenRgbServer fake;
+        fake.setDevices(FakeOpenRgbServer::demoDevices());
+        QVERIFY(fake.listen());
+        Backend backend(options(fake.port()));
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        auto header = [&] { return fake.devices()[0].zones[1].ledsCount; };
+        const int pieces = backend.pieceCount();
+
+        const QString strip = backend.addComponent("ROG Mainboard#1", "Addressable 1", "strip");
+        QTRY_COMPARE(header(), 20u);
+        backend.removeComponent(strip);
+        QTRY_COMPARE(header(), 0u);
+        // A fresh device list must not bring the strip back.
+        fake.setDevices(fake.devices());
+        QTest::qWait(300);
+        QCOMPARE(backend.pieceCount(), pieces);
+        QCOMPARE(header(), 0u);
+    }
+
     void layoutChangesUndo() {
         FakeOpenRgbServer fake;
         fake.setDevices(FakeOpenRgbServer::demoDevices());

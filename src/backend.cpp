@@ -427,16 +427,14 @@ void Backend::reconcileHeaders() {
             const OpenRgb::Zone &zone = devices[d].zones[z];
             if (!zone.resizable())
                 continue;
+            // syncDevices() has already given a header OpenRGB sized itself
+            // a strip, so one with no strips is one the user emptied: it
+            // shrinks to nothing, or the next sync would bring a strip back.
             int want = 0;
-            bool any = false;
             for (const Piece &piece : m_doc.pieces) {
-                if (piece.device == key && piece.zone == zone.name && piece.component >= 0) {
+                if (piece.device == key && piece.zone == zone.name && piece.component >= 0)
                     want += piece.leds;
-                    any = true;
-                }
             }
-            if (!any && zone.ledsCount > 0)
-                continue;
             want = qBound(int(zone.ledsMin), want, int(zone.ledsMax));
             const QString ask = QString("%1/%2/%3").arg(key, zone.name).arg(want);
             if (want != int(zone.ledsCount) && !m_resizesAsked.contains(ask)) {
