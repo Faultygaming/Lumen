@@ -18,6 +18,7 @@
 #include "piecemodel.h"
 #include "platform.h"
 #include "screensource.h"
+#include "updater.h"
 
 // The app's state and actions, for the window: the connection to OpenRGB,
 // the devices, the pieces on the canvas, the effect and its settings. It
@@ -60,6 +61,14 @@ class Backend : public QObject {
     Q_PROPERTY(QString screenDetail READ screenDetail NOTIFY screenStateChanged)
     Q_PROPERTY(QStringList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QString profile READ profile NOTIFY profilesChanged)
+    // Updates (an AppImage only; see Updater). updateState is "ready" once a
+    // new version is installed for the next start, "available" when it can
+    // only be downloaded by hand, otherwise empty.
+    Q_PROPERTY(bool canUpdate READ canUpdate CONSTANT)
+    Q_PROPERTY(bool autoUpdate READ autoUpdate WRITE setAutoUpdate NOTIFY updateChanged)
+    Q_PROPERTY(QString updateState READ updateState NOTIFY updateChanged)
+    Q_PROPERTY(QString updateVersion READ updateVersion NOTIFY updateChanged)
+    Q_PROPERTY(QString updatePage READ updatePage NOTIFY updateChanged)
 
 public:
     struct Options {
@@ -78,6 +87,9 @@ public:
         // (see platform.h), except in the demo, which never captures the real
         // screen.
         std::function<std::unique_ptr<ScreenSource>()> screenSource;
+        // Keeps the AppImage up to date; null where Lumen doesn't update
+        // itself.
+        std::shared_ptr<Updater> updater;
     };
 
     explicit Backend(const Options &options, QObject *parent = nullptr);
@@ -106,6 +118,12 @@ public:
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
     bool startAtLogin() const;
+    bool canUpdate() const { return bool(m_options.updater); }
+    bool autoUpdate() const { return m_doc.autoUpdate; }
+    void setAutoUpdate(bool on);
+    QString updateState() const;
+    QString updateVersion() const;
+    QString updatePage() const;
     void setStartAtLogin(bool on);
     bool previewing() const { return m_previewing; }
     void setPreviewing(bool previewing);
@@ -163,6 +181,8 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void quit() { emit quitRequested(); }
+    // Quits and starts the updated AppImage.
+    Q_INVOKABLE void restartToUpdate() { emit restartRequested(); }
 
     // For the painted items.
     Engine *engine() { return &m_engine; }
@@ -202,6 +222,8 @@ signals:
     void previewingChanged();
     void paletteChanged();
     void quitRequested();
+    void restartRequested();
+    void updateChanged();
     void screenFrameChanged();
     void screenStateChanged();
     void profilesChanged();

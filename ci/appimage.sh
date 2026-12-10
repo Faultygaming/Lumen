@@ -84,7 +84,9 @@ done
 # The Qt plugin adds a hook forcing the gtk2 platform theme on GNOME and
 # XFCE, which isn't bundled; Lumen draws its own theme anyway.
 echo "# Emptied by ci/appimage.sh: Lumen uses its own theme." >"$appdir/apprun-hooks/linuxdeploy-plugin-qt-hook.sh"
-for dir in platforms/libqwayland.so wayland-shell-integration; do
+# tls: the updater reads GitHub over HTTPS (OpenSSL is the system's, loaded
+# at run time).
+for dir in platforms/libqwayland.so wayland-shell-integration tls/libqopensslbackend.so; do
     [ -e "$appdir/usr/plugins/$dir" ] || { echo "missing from the AppImage: $dir"; exit 1; }
 done
 # Screen glow loads the system's PipeWire, which must match its daemon.

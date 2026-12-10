@@ -16,6 +16,7 @@
 #include <QtTest>
 
 #include "fakescreen.h"
+#include "fakehttp.h"
 #include "backend.h"
 #include "fakeopenrgb.h"
 #include "paintitems.h"
@@ -178,9 +179,10 @@ struct Window {
     QStringList warnings;
     QQuickWindow *window = nullptr;
 
-    explicit Window(bool withServer) {
+    explicit Window(bool withServer, std::shared_ptr<Updater> updater = {}) {
         QCoreApplication::installTranslator(&translator);
         Backend::Options options;
+        options.updater = std::move(updater);
         // Tests never capture the real screen.
         options.screenSource = [] { return std::make_unique<FakeScreenSource>(); };
         if (withServer) {
@@ -644,6 +646,66 @@ private slots:
         QCOMPARE(list->property("contentY").toDouble(), before);
 
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    // Opens the ⋮ menu, sees whether "Update automatically" is in it, closes it.
+    static bool autoUpdateItemShows(Window &w) {
+        auto *menu = w.window->findChild<QObject *>("overflowMenu");
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(w.find("menuButton")));
+        if (!QTest::qWaitFor([&] { return menu->property("opened").toBool(); }))
+            return false;
+        auto *item = qobject_cast<QQuickItem *>(w.window->findChild<QObject *>("autoUpdateItem"));
+        const bool shows = item && item->isVisible() && item->height() > 0;
+        QMetaObject::invokeMethod(menu, "close");
+        (void)QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+        return shows;
+    }
+
+    void anInstalledUpdateAsksForARestart() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Lumen.AppImage");
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("old");
+        }
+        FakeHttpServer http;
+        const QByteArray image = "new";
+        http.answer("/r/latest/download/SHA256SUMS",
+                    {200, QCryptographicHash::hash(image, QCryptographicHash::Sha256).toHex() + "  Lumen-9.0.0-x86_64.AppImage\n", {}});
+        http.answer("/r/download/v9.0.0/Lumen-9.0.0-x86_64.AppImage", {200, image, {}});
+        Updater::Options options;
+        options.releases = QUrl(http.url() + "/r");
+        options.appImage = path;
+        options.version = "0.4.0";
+        options.firstDelayMs = 60 * 60 * 1000;
+        auto updater = std::make_shared<Updater>(options);
+
+        Window w(true, updater);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        auto *button = w.find("updateButton");
+        QVERIFY(button);
+        QVERIFY(!button->isVisible());
+        QVERIFY(autoUpdateItemShows(w));
+
+        QSignalSpy finished(updater.get(), &Updater::finished);
+        updater->check();
+        QVERIFY(finished.wait(10000));
+        QTRY_VERIFY(button->isVisible());
+        QCOMPARE(button->property("text").toString(), QString("Restart to update"));
+        QSignalSpy restart(w.backend.get(), &Backend::restartRequested);
+        QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(button));
+        QCOMPARE(restart.size(), 1);
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void onlyTheAppImageOffersUpdates() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        QVERIFY(!w.find("updateButton")->isVisible());
+        QVERIFY(!autoUpdateItemShows(w));
     }
 
     void menuFitsItsItems() {

@@ -172,6 +172,11 @@ Backend::Backend(const Options &options, QObject *parent)
     }
     screenFrameMoved();
 
+    if (m_options.updater) {
+        connect(m_options.updater.get(), &Updater::changed, this, &Backend::updateChanged);
+        m_options.updater->setAutomatic(m_doc.autoUpdate);
+    }
+
     m_engine.setBrightness(m_doc.brightness);
     m_engine.setLightsOn(m_doc.lightsOn);
     applyEffect();
@@ -1122,6 +1127,32 @@ void Backend::setStartAtLogin(bool on) {
         qWarning("lumen: couldn't change starting with the desktop");
     // Also after a failure, so a switch the user flipped shows what's true.
     emit startAtLoginChanged();
+}
+
+void Backend::setAutoUpdate(bool on) {
+    if (on == m_doc.autoUpdate)
+        return;
+    m_doc.autoUpdate = on;
+    if (m_options.updater)
+        m_options.updater->setAutomatic(on);
+    scheduleSave();
+    emit updateChanged();
+}
+
+QString Backend::updateState() const {
+    // Not from state(), which passes through Checking (and maybe Failed) at
+    // each later check: the button stays.
+    if (m_options.updater && m_options.updater->installed())
+        return "ready";
+    if (m_options.updater && m_options.updater->available())
+        return "available";
+    return {};
+}
+
+QString Backend::updateVersion() const { return m_options.updater ? m_options.updater->newVersion() : QString(); }
+
+QString Backend::updatePage() const {
+    return m_options.updater ? m_options.updater->releasePage().toString() : QString();
 }
 
 QJsonObject Backend::statusJson() const {

@@ -2,12 +2,55 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
+#include <algorithm>
+
+namespace {
+
+// The desktop entry spec's quoting for an Exec argument (an AppImage in a
+// folder with a space in its name, say).
+QString execQuoted(const QString &path) {
+    static const QString special = QStringLiteral(" \t\n\"'\\><~|&;$*?#()`");
+    if (std::none_of(path.begin(), path.end(), [](QChar c) { return special.contains(c); }))
+        return path;
+    QString quoted = path;
+    for (const char *c : {"\\", "\"", "`", "$"})
+        quoted.replace(QLatin1String(c), QLatin1String("\\") + QLatin1String(c));
+    return '"' + quoted + '"';
+}
+
+} // namespace
 
 XdgAutostart::XdgAutostart(const QString &directory, const QString &executable)
     : m_directory(directory), m_executable(executable) {}
 
 bool XdgAutostart::enabled() const { return QFile::exists(path()); }
+
+bool XdgAutostart::stale() const {
+    QFile file(path());
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    for (const QByteArray &raw : file.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (!line.startsWith("Exec="))
+            continue;
+        // The program is the first argument, quoted or not.
+        QString exec = line.mid(5);
+        QString program;
+        if (exec.startsWith('"')) {
+            for (int i = 1; i < exec.size() && exec[i] != '"'; ++i) {
+                if (exec[i] == '\\' && i + 1 < exec.size())
+                    ++i;
+                program += exec[i];
+            }
+        } else {
+            program = exec.section(' ', 0, 0);
+        }
+        return program.startsWith('/') && !QFileInfo::exists(program);
+    }
+    return false;
+}
 
 bool XdgAutostart::setEnabled(bool on) {
     if (!on)
@@ -24,7 +67,7 @@ bool XdgAutostart::setEnabled(bool on) {
                        "Exec=%1 --background\n"
                        "Icon=lumen\n"
                        "NoDisplay=true\n")
-                   .arg(m_executable)
+                   .arg(execQuoted(m_executable))
                    .toUtf8());
     return file.commit();
 }

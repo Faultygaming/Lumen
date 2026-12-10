@@ -17,6 +17,9 @@ public:
     virtual bool enabled() const = 0;
     // False when the entry couldn't be written or removed.
     virtual bool setEnabled(bool on) = 0;
+    // True when the entry runs a program that no longer exists (an AppImage's
+    // mount folder from an earlier version, or a file since moved).
+    virtual bool stale() const { return false; }
 };
 
 // The XDG autostart file in a directory (normally ~/.config/autostart),
@@ -26,6 +29,7 @@ public:
     XdgAutostart(const QString &directory, const QString &executable);
     bool enabled() const override;
     bool setEnabled(bool on) override;
+    bool stale() const override;
     QString path() const { return m_directory + "/lumen.desktop"; }
 
 private:

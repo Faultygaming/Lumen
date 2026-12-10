@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -23,6 +24,7 @@
 #include "platform.h"
 #include "theme.h"
 #include "translator.h"
+#include "updater.h"
 #include "windowhost.h"
 
 namespace {
@@ -46,11 +48,57 @@ const char *Usage = "Usage: lumen [--background] [--demo]\n"
                     "  profiles            list the saved profiles\n"
                     "  profile <name>      switch to a saved profile\n"
                     "  on | off | toggle   turn the lights on or off\n"
-                    "  quit                hand the lights back to the devices and stop\n";
+                    "  quit                hand the lights back to the devices and stop\n"
+                    "\n"
+                    "  update              install the newest release now (the AppImage only)\n";
 
 void print(const QString &text, FILE *stream = stdout) {
     std::fputs(qPrintable(text), stream);
     std::fflush(stream);
+}
+
+// The AppImage being run, which an update replaces; empty for any other build.
+QString appImagePath() { return qEnvironmentVariable("APPIMAGE"); }
+
+Updater::Options updaterOptions(const QString &appImage) {
+    Updater::Options options;
+    options.appImage = appImage;
+    options.version = Version;
+    // Another releases page, to try an update against a local server.
+    if (const QString url = qEnvironmentVariable("LUMEN_UPDATE_URL"); !url.isEmpty())
+        options.releases = QUrl(url);
+    return options;
+}
+
+// `lumen update`: one check and install, without the window or OpenRGB.
+int runUpdate() {
+    const QString appImage = appImagePath();
+    if (appImage.isEmpty()) {
+        print("lumen update: only the AppImage updates itself. Update Lumen the way you installed it.\n", stderr);
+        return 1;
+    }
+    Updater updater(updaterOptions(appImage));
+    QObject::connect(&updater, &Updater::finished, QCoreApplication::instance(), &QCoreApplication::quit);
+    QTimer::singleShot(0, &updater, &Updater::check);
+    QCoreApplication::exec();
+    switch (updater.state()) {
+    case Updater::State::Ready:
+        print(QString("Lumen %1 is installed. Lumen runs it from its next start.\n").arg(updater.newVersion()));
+        return 0;
+    case Updater::State::UpToDate:
+        print(QString("Lumen %1 is the newest release.\n").arg(Version));
+        return 0;
+    case Updater::State::Available:
+        print(QString("Lumen %1 is out, but %2 can't be replaced%3. Download it from %4\n")
+                  .arg(updater.newVersion(), appImage,
+                       updater.error().isEmpty() ? QString() : " (" + updater.error() + ")",
+                       updater.releasePage().toString()),
+              stderr);
+        return 1;
+    default:
+        print(QString("lumen update: %1\n").arg(updater.error()), stderr);
+        return 1;
+    }
 }
 
 // The command line talks to the running Lumen; it needs no display.
@@ -66,6 +114,8 @@ int runCommand(int argc, char *argv[]) {
         print(QString("lumen %1\n").arg(Version));
         return 0;
     }
+    if (command == "update")
+        return runUpdate();
     if (command == "effects") {
         for (const QString &id : Effects::ids())
             print(id + "\n");
@@ -185,8 +235,18 @@ int runApp(int argc, char *argv[]) {
     } else {
         options.configPath =
             QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/lumen.json";
-        options.autostart = Platform::autostart(QCoreApplication::applicationFilePath());
+        // In an AppImage, the program runs from a folder mounted for this
+        // run only; starting with the desktop needs the AppImage itself.
+        const QString appImage = appImagePath();
+        options.autostart = Platform::autostart(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
+        // An entry whose program is gone (an AppImage's mount folder from an
+        // earlier version, or a moved file) gets this program's path. One
+        // that still works is left alone: it may be another install's.
+        if (options.autostart->enabled() && options.autostart->stale())
+            options.autostart->setEnabled(true);
         options.openrgb = Platform::openRgbProgram();
+        if (!appImage.isEmpty())
+            options.updater = std::make_shared<Updater>(updaterOptions(appImage));
     }
     Backend backend(options);
     backend.setPalette(palette(theme));
@@ -195,6 +255,11 @@ int runApp(int argc, char *argv[]) {
 
     WindowHost host(&backend, &theme, &translator);
     QObject::connect(&backend, &Backend::quitRequested, &app, &QCoreApplication::quit, Qt::QueuedConnection);
+    bool restart = false;
+    QObject::connect(&backend, &Backend::restartRequested, &app, [&] {
+        restart = true;
+        QCoreApplication::quit();
+    }, Qt::QueuedConnection);
     // Quitting, and the session ending, hand the devices back and save the
     // layout, once. The session's end can come before or instead of a quit:
     // Windows stops the process right after telling it.
@@ -287,14 +352,41 @@ int runApp(int argc, char *argv[]) {
         });
     }
 
-    return app.exec();
+    const int code = app.exec();
+    // The devices are handed back by now; the new Lumen takes them again.
+    if (restart && !appImagePath().isEmpty()) {
+        instance.close();
+        // Nothing may point into this run's mounted folder, which goes away
+        // as this process ends; the new AppImage sets its own.
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        const QString mount = env.value("APPDIR");
+        for (const QString &key : env.keys()) {
+            if (key == "APPDIR" || key == "APPIMAGE" || key == "ARGV0" || key == "OWD") {
+                env.remove(key);
+            } else if (!mount.isEmpty() && env.value(key).contains(mount)) {
+                // A list such as PATH keeps its other entries.
+                QStringList parts = env.value(key).split(':');
+                parts.removeIf([&](const QString &part) { return part.contains(mount); });
+                if (parts.isEmpty())
+                    env.remove(key);
+                else
+                    env.insert(key, parts.join(':'));
+            }
+        }
+        QProcess next;
+        next.setProgram(appImagePath());
+        next.setProcessEnvironment(env);
+        if (!next.startDetached())
+            qWarning("lumen: couldn't start the updated Lumen");
+    }
+    return code;
 }
 
 } // namespace
 
 int main(int argc, char *argv[]) {
     static const QStringList commands = {"status", "effects", "effect", "brightness", "profiles", "profile", "on", "off",
-                                         "toggle", "quit",    "help",   "--help",     "-h", "--version"};
+                                         "toggle", "quit",    "update", "help",       "--help", "-h",      "--version"};
     if (argc > 1 && commands.contains(QString::fromLocal8Bit(argv[1])))
         return runCommand(argc, argv);
     return runApp(argc, argv);

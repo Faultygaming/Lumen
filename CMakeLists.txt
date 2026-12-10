@@ -69,14 +69,14 @@ endif()
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-add_executable(lumen_tests tests/lumen_tests.cpp tests/fakescreen.h src/resources.qrc)
+add_executable(lumen_tests tests/lumen_tests.cpp tests/fakescreen.h tests/fakehttp.h src/resources.qrc)
 target_link_libraries(lumen_tests PRIVATE lumen_core Qt6::Test Qt6::QuickTest)
 add_test(NAME lumen_tests COMMAND lumen_tests)
 set_tests_properties(lumen_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 # A program for tests to start in place of a real one (OpenRGB): it prints
 # FAKE_TOOL_OUTPUT and exits with FAKE_TOOL_EXIT, on any OS.
 add_executable(fake_tool tests/fake_tool.cpp)
-add_executable(core_tests tests/core_tests.cpp tests/fakescreen.h)
+add_executable(core_tests tests/core_tests.cpp tests/fakescreen.h tests/fakehttp.h)
 target_link_libraries(core_tests PRIVATE lumen_core Qt6::Test)
 target_compile_definitions(core_tests PRIVATE FAKE_TOOL="$<TARGET_FILE:fake_tool>")
 add_dependencies(core_tests fake_tool)

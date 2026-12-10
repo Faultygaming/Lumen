@@ -15,6 +15,7 @@
 
 #include "screenfeed.h"
 #include "fakescreen.h"
+#include "fakehttp.h"
 #include "backend.h"
 #include "devicemodel.h"
 #include "connection.h"
@@ -25,6 +26,7 @@
 #include "openrgbclient.h"
 #include "openrgbprotocol.h"
 #include "platform.h"
+#include "updater.h"
 
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
@@ -38,6 +40,37 @@
 using namespace OpenRgb;
 
 namespace {
+
+void writeFile(const QString &path, const QByteArray &data) {
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(data);
+}
+
+QByteArray readFile(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+QByteArray sumsFor(const QString &version, const QByteArray &image) {
+    return QCryptographicHash::hash(image, QCryptographicHash::Sha256).toHex() + "  Lumen-" + version.toUtf8()
+           + "-x86_64.AppImage\n";
+}
+
+Updater::Options updaterOptions(const QString &base, const QString &appImage, const QString &version) {
+    Updater::Options options;
+    options.releases = QUrl(base + "/r");
+    options.appImage = appImage;
+    options.version = version;
+    options.firstDelayMs = 60 * 60 * 1000; // never during a test
+    return options;
+}
+
+void runCheck(Updater &updater) {
+    QSignalSpy finished(&updater, &Updater::finished);
+    updater.check();
+    QVERIFY(finished.wait(10000));
+}
 
 // Writes the protocol's little-endian fields by hand, apart from Lumen's own
 // encoder, so the decoder is checked against the format and not against
@@ -1035,6 +1068,182 @@ private slots:
         const QJsonObject saved = QJsonDocument::fromJson(file.readAll()).object().value("devices").toObject();
         QCOMPARE(saved.value(keys[1]).toObject().value("quitMode").toString(), QString("mode:Static"));
         QCOMPARE(saved.value(keys[3]).toObject().value("quitMode").toString(), QString("keep"));
+    }
+    // --- Updates (the AppImage) ---
+
+    void updaterReadsTheSums() {
+        const QByteArray hash(64, 'a');
+        const QByteArray sums = hash + "  Lumen-0.4.1-x86_64.AppImage\n" + QByteArray(64, 'b')
+                                + "  Lumen-0.4.1-windows-x86_64-setup.exe\n" + QByteArray(64, 'c')
+                                + " *Lumen-0.10.0-x86_64.AppImage\n" + "nonsense\n" + QByteArray(63, 'd')
+                                + "  Lumen-9.0.0-x86_64.AppImage\n";
+        const std::optional<Updater::Release> release = Updater::pick(sums);
+        QVERIFY(release);
+        QCOMPARE(release->version, QString("0.10.0"));
+        QCOMPARE(release->file, QString("Lumen-0.10.0-x86_64.AppImage"));
+        QCOMPARE(release->sha256, QByteArray(64, 'c'));
+        QVERIFY(!Updater::pick("nothing here\n"));
+        QVERIFY(Updater::compare("0.10.0", "0.9.9") > 0);
+        QVERIFY(Updater::compare("0.4", "0.4.0") == 0);
+        QVERIFY(Updater::compare("0.4.0", "0.4.1") < 0);
+    }
+
+    void updaterInstallsANewerAppImage() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Lumen-0.4.0-x86_64.AppImage");
+        writeFile(path, "old");
+        QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner | QFile::ReadUser
+                                        | QFile::WriteUser | QFile::ExeUser);
+        const QByteArray image(300 * 1024, 'x');
+        FakeHttpServer http;
+        // GitHub sends latest/download/... on to the release's own copy.
+        http.answer("/r/latest/download/SHA256SUMS", {302, {}, (http.url() + "/r/download/v0.4.1/SHA256SUMS").toUtf8()});
+        http.answer("/r/download/v0.4.1/SHA256SUMS", {200, sumsFor("0.4.1", image), {}});
+        http.answer("/r/download/v0.4.1/Lumen-0.4.1-x86_64.AppImage", {200, image, {}});
+
+        Updater updater(updaterOptions(http.url(), path, "0.4.0"));
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::Ready);
+        QCOMPARE(updater.newVersion(), QString("0.4.1"));
+        QCOMPARE(readFile(path), image);
+#ifndef Q_OS_WIN
+        // (Windows judges that by the name's extension.)
+        QVERIFY(QFileInfo(path).isExecutable());
+#endif
+        // Nothing is left beside it.
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden), QStringList{QFileInfo(path).fileName()});
+
+        // A later check finds nothing newer than what's installed, and still
+        // asks for the restart.
+        const int requests = http.requested().size();
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::Ready);
+        QCOMPARE(http.requested().size(), requests + 2);
+    }
+
+    void updaterKeepsTheAppImageWhenTheDownloadIsWrong() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Lumen.AppImage");
+        writeFile(path, "old");
+        FakeHttpServer http;
+        http.answer("/r/latest/download/SHA256SUMS", {200, sumsFor("0.5.0", "the real one"), {}});
+        http.answer("/r/download/v0.5.0/Lumen-0.5.0-x86_64.AppImage", {200, "something else", {}});
+        Updater updater(updaterOptions(http.url(), path, "0.4.0"));
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::Failed);
+        QVERIFY(updater.error().contains("SHA256SUMS"));
+        QCOMPARE(readFile(path), QByteArray("old"));
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden).size(), 1);
+    }
+
+    void updaterLeavesTheNewestAlone() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Lumen.AppImage");
+        writeFile(path, "old");
+        FakeHttpServer http;
+        Updater updater(updaterOptions(http.url(), path, "0.4.0"));
+        // No release at all.
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::UpToDate);
+        // The same version, and an older one.
+        for (const char *version : {"0.4.0", "0.3.9"}) {
+            http.answer("/r/latest/download/SHA256SUMS", {200, sumsFor(version, "x"), {}});
+            runCheck(updater);
+            QCOMPARE(updater.state(), Updater::State::UpToDate);
+        }
+        QCOMPARE(readFile(path), QByteArray("old"));
+        QVERIFY(!http.requested().join(' ').contains(".AppImage"));
+    }
+
+    void updaterOnlyTellsWhenItCantReplace() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("Lumen.AppImage");
+        writeFile(path, "old");
+        QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::ExeOwner | QFile::ReadUser | QFile::ExeUser);
+        const auto restore = qScopeGuard([&] {
+            QFile::setPermissions(dir.path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner
+                                                  | QFile::ReadUser | QFile::WriteUser | QFile::ExeUser);
+        });
+        if (QFileInfo(dir.path()).isWritable())
+            QSKIP("this user can write to any folder (root, or Windows)");
+        FakeHttpServer http;
+        http.answer("/r/latest/download/SHA256SUMS", {200, sumsFor("0.5.0", "new"), {}});
+        Updater updater(updaterOptions(http.url(), path, "0.4.0"));
+        runCheck(updater);
+        QCOMPARE(updater.state(), Updater::State::Available);
+        QCOMPARE(updater.releasePage().path(), QString("/r/tag/v0.5.0"));
+        QCOMPARE(readFile(path), QByteArray("old"));
+    }
+
+    void backendKeepsTheUpdateSetting() {
+        QTemporaryDir dir;
+        const QString config = dir.filePath("lumen.json");
+        const QString path = dir.filePath("Lumen.AppImage");
+        writeFile(path, "old");
+        const QByteArray image = "new";
+        FakeHttpServer http;
+        http.answer("/r/latest/download/SHA256SUMS", {200, sumsFor("9.0.0", image), {}});
+        http.answer("/r/download/v9.0.0/Lumen-9.0.0-x86_64.AppImage", {200, image, {}});
+        {
+            Backend::Options options;
+            options.configPath = config;
+            options.connectNow = false;
+            options.screenSource = [] { return std::unique_ptr<ScreenSource>(); };
+            options.updater = std::make_shared<Updater>(updaterOptions(http.url(), path, "0.4.0"));
+            Backend backend(options);
+            QVERIFY(backend.canUpdate());
+            QVERIFY(backend.autoUpdate());
+            QVERIFY(options.updater->automatic());
+            QCOMPARE(backend.updateState(), QString());
+            QSignalSpy changed(&backend, &Backend::updateChanged);
+            runCheck(*options.updater);
+            QCOMPARE(backend.updateState(), QString("ready"));
+            QCOMPARE(backend.updateVersion(), QString("9.0.0"));
+            QVERIFY(changed.size() > 0);
+            // A later check that fails (offline, say) keeps the restart.
+            http.answer("/r/latest/download/SHA256SUMS", {500, "down", {}});
+            runCheck(*options.updater);
+            QCOMPARE(options.updater->state(), Updater::State::Failed);
+            QCOMPARE(backend.updateState(), QString("ready"));
+            backend.setAutoUpdate(false);
+            QVERIFY(!options.updater->automatic());
+            backend.shutdown();
+        }
+        QFile file(config);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(file.readAll()).object().value("autoUpdate").toBool(true), false);
+        // Without an updater (not an AppImage) there is nothing to show.
+        Backend::Options plain;
+        plain.connectNow = false;
+        plain.screenSource = [] { return std::unique_ptr<ScreenSource>(); };
+        Backend backend(plain);
+        QVERIFY(!backend.canUpdate());
+        QCOMPARE(backend.updateState(), QString());
+    }
+
+    void autostartQuotesAPathWithASpace() {
+        QTemporaryDir dir;
+        XdgAutostart autostart(dir.path(), "/home/me/My Apps/Lumen.AppImage");
+        QVERIFY(autostart.setEnabled(true));
+        QVERIFY(readFile(dir.filePath("lumen.desktop")).contains("Exec=\"/home/me/My Apps/Lumen.AppImage\" --background\n"));
+        XdgAutostart plain(dir.path(), "/opt/lumen/lumen");
+        QVERIFY(plain.setEnabled(true));
+        QVERIFY(readFile(dir.filePath("lumen.desktop")).contains("Exec=/opt/lumen/lumen --background\n"));
+    }
+
+    void autostartKnowsAnEntryThatNoLongerRuns() {
+        QTemporaryDir dir;
+        const QString program = dir.filePath("my lumen");
+        writeFile(program, "");
+        XdgAutostart works(dir.path(), program);
+        QVERIFY(works.setEnabled(true));
+        QVERIFY(!works.stale());
+        // An AppImage's mount folder from an earlier run.
+        XdgAutostart gone(dir.path(), "/tmp/.mount_LumenXYZ/usr/bin/lumen");
+        QVERIFY(gone.setEnabled(true));
+        QVERIFY(gone.stale());
+        QVERIFY(QFile::remove(dir.filePath("lumen.desktop")));
+        QVERIFY(!gone.stale());
     }
 };
 

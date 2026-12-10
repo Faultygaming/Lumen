@@ -72,6 +72,8 @@ struct Document {
     // The desktop portal's token for the screen picked last time, so the
     // picker isn't shown again; empty asks.
     QString screenToken;
+    // The AppImage checks for and installs new versions (see Updater).
+    bool autoUpdate = true;
     // Saved setups. The live document is the active one; the others wait
     // in their saved form. The globals above (each device's quit choice and
     // the mode it had before Lumen, the screen token) are shared by all.

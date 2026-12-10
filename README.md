@@ -57,6 +57,7 @@ lumen profiles             # list the saved profiles
 lumen profile "Movie night"  # switch to one
 lumen on | off | toggle
 lumen quit                 # hand the lights back and stop
+lumen update               # install the newest release now (the AppImage)
 ```
 
 The effects are `rainbow`, `theme`, `aurora`, `gradient`, `spiral`, `fire`, `ripples`, `stars`, `scanner`, `breathing`, `cycle`, `solid` and `screen`.
@@ -71,6 +72,12 @@ chmod +x Lumen-*-x86_64.AppImage
 ```
 
 It carries its own Qt, so it runs on most x86-64 distributions from 2022 on. OpenRGB itself isn't included: install it from your distribution. `SHA256SUMS` on the same page lets you check the download.
+
+### Updates
+
+The AppImage keeps itself up to date. Shortly after it starts, and once a day while it runs, it reads `SHA256SUMS` from the newest release on GitHub. When that names a newer version, it downloads the new AppImage into the same folder, checks it against the sum, and puts it in place of the old file, keeping the name. The running Lumen carries on; "Restart to update" in the top bar starts the new one. If the folder can't be written, the button opens the download page instead.
+
+The check asks GitHub for the file, so GitHub sees your IP address and, from the request, Lumen's version; nothing else is sent. Turn it off with "Update automatically" in the ⋮ menu. `lumen update` checks and installs once, whatever the setting. A Lumen installed any other way (a distribution package, or built from source) doesn't update itself.
 
 ## Before the first run
 

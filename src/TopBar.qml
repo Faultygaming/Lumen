@@ -91,6 +91,28 @@ Rectangle {
 
         Item { Layout.fillWidth: true }
 
+        // A new version is installed and runs from the next start; or, where
+        // the AppImage can't be replaced, one is out to download.
+        Button {
+            objectName: "updateButton"
+            visible: backend.updateState !== ""
+            text: backend.updateState === "ready" ? qsTr("Restart to update") : qsTr("Update available")
+            font.pixelSize: 13
+            flat: true
+            Material.foreground: theme.accent
+            Material.roundedScale: theme.radius
+            ToolTip.visible: hovered
+            ToolTip.text: backend.updateState === "ready"
+                          ? qsTr("Lumen %1 is installed. Restart to use it.").arg(backend.updateVersion)
+                          : qsTr("Lumen %1 is out. Open its download page.").arg(backend.updateVersion)
+            onClicked: {
+                if (backend.updateState === "ready")
+                    backend.restartToUpdate()
+                else
+                    Qt.openUrlExternally(backend.updatePage)
+            }
+        }
+
         ToolButton {
             objectName: "profileButton"
             text: backend.profile + "  ▾"
@@ -240,6 +262,16 @@ Rectangle {
                     text: qsTr("Arrange automatically")
                     enabled: backend.placedCount > 0
                     onTriggered: backend.arrange()
+                }
+                MenuItem {
+                    objectName: "autoUpdateItem"
+                    text: qsTr("Update automatically")
+                    checkable: true
+                    checked: backend.autoUpdate
+                    // Only the AppImage updates itself.
+                    visible: backend.canUpdate
+                    height: visible ? implicitHeight : 0
+                    onTriggered: backend.autoUpdate = checked
                 }
                 MenuItem {
                     text: qsTr("Start with the desktop")

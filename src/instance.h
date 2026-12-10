@@ -23,6 +23,8 @@ public:
     static bool send(const QJsonObject &request, QJsonObject *reply, const QString &name = defaultName());
 
     bool listen(const QString &name = defaultName());
+    // Stops answering, so a Lumen started next becomes the one.
+    void close() { m_server.close(); }
 
 private:
     QLocalServer m_server;

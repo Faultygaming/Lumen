@@ -129,6 +129,7 @@ QJsonObject Document::toJson() const {
                      {"screen", screen.toJson()}};
     if (!screenToken.isEmpty())
         json.insert("screenToken", screenToken);
+    json.insert("autoUpdate", autoUpdate);
     QJsonObject saved;
     for (auto it = profiles.begin(); it != profiles.end(); ++it)
         saved.insert(it.key(), it.key() == profile ? profileJson() : it.value());
@@ -155,6 +156,7 @@ Document Document::fromJson(const QJsonObject &json) {
     d.setPiecesJson(json.value("pieces").toArray());
     d.screen = ScreenFrame::fromJson(json.value("screen").toObject());
     d.screenToken = json.value("screenToken").toString();
+    d.autoUpdate = json.value("autoUpdate").toBool(true);
     const QJsonObject saved = json.value("profiles").toObject();
     for (auto it = saved.begin(); it != saved.end(); ++it) {
         if (!it.key().trimmed().isEmpty())
