@@ -24,6 +24,13 @@ aqtinstall.log
 .DS_Store
 .flatpak-builder/
 
+# Windows: Visual Studio, CMake's Visual Studio settings, Explorer's files
+/.vs/
+*.user
+CMakeSettings.json
+Thumbs.db
+desktop.ini
+
 # Local AI assistant settings
 /.claude/
 CLAUDE.local.md

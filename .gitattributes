@@ -1,0 +1,7 @@
+# Keep LF everywhere, also in a Windows checkout: the shell scripts in bin/,
+# ci/ and tools/dev/ stop working with CRLF, and the catalogs and sources
+# would show as changed.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
