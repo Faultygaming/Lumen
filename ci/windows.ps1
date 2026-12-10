@@ -85,9 +85,10 @@ function Test-Window([string]$Exe, [string]$Name) {
     Write-Host "== $Name`: the window draws"
 }
 
-# The ProductVersion in an exe's version resource.
+# The ProductVersion in an exe's version resource (Inno Setup pads its own
+# with spaces to a fixed width).
 function Get-ProductVersion([string]$Exe) {
-    return (Get-Item $Exe).VersionInfo.ProductVersion
+    return "$((Get-Item $Exe).VersionInfo.ProductVersion)".Trim([char[]]" `0")
 }
 
 function Find-Iscc {
