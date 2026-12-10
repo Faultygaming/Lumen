@@ -103,7 +103,10 @@ Item {
                         textRole: "text"
                         valueRole: "value"
                         readonly property string remembered: card.modelData.restoreMode || ""
-                        model: {
+                        // The index comes from the list itself, not indexOfValue():
+                        // a new box runs its bindings before it has a model, and
+                        // indexOfValue() would never look again.
+                        readonly property var choices: {
                             const items = [{ value: "", text: remembered !== ""
                                              ? qsTr("Back to %1").arg(remembered)
                                              : qsTr("Keep the last colors") }]
@@ -116,9 +119,10 @@ Item {
                             }
                             return items
                         }
+                        model: choices
                         currentIndex: {
-                            const index = indexOfValue(card.modelData.quitMode || "")
-                            return index >= 0 ? index : 0
+                            const wanted = card.modelData.quitMode || ""
+                            return Math.max(0, choices.findIndex(choice => choice.value === wanted))
                         }
                         onActivated: backend.setQuitMode(card.modelData.key, currentValue)
                     }

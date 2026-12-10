@@ -521,6 +521,70 @@ private slots:
         QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
     }
 
+    void quitChoiceStaysShownWhenTheListRefreshes() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        Backend &backend = *w.backend;
+        QTRY_COMPARE(backend.status(), QString("connected"));
+        QTest::keyClick(w.window, Qt::Key_D);
+        QStringList keys;
+        for (const QVariant &device : backend.devices())
+            keys << device.toMap().value("key").toString();
+        QVERIFY(keys.size() >= 2);
+        auto *box = w.find("quit:" + keys[0]);
+        QTRY_VERIFY(box && box->isVisible());
+        QVERIFY(QQuickTest::qWaitForPolish(w.window));
+
+        // Picking from the box, as a click or a key does, then any change that
+        // refreshes the device list must leave the pick showing.
+        box->forceActiveFocus();
+        QTest::keyClick(w.window, Qt::Key_Down);
+        // Saving refreshes the list, which can rebuild the cards and the box
+        // with them, so every look at the box finds it again.
+        const auto shown = [&] {
+            auto *now = w.find("quit:" + keys[0]);
+            return now ? now->property("currentValue").toString() : QString("(no box)");
+        };
+        const QString picked = backend.devices()[0].toMap().value("quitMode").toString();
+        QVERIFY(!picked.isEmpty());
+        QTRY_COMPARE(shown(), picked);
+        backend.setQuitMode(keys[1], "off");
+        QTRY_COMPARE(shown(), picked);
+
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
+    void menuFitsItsItems() {
+        Window w(true);
+        QVERIFY(w.window);
+        QVERIFY(QTest::qWaitForWindowExposed(w.window));
+        auto *button = w.find("menuButton");
+        auto *menu = w.window->findChild<QObject *>("overflowMenu");
+        QVERIFY(button && menu);
+        // English, then Danish, whose words run longer.
+        for (const QString language : {"en", "da"}) {
+            QVERIFY(write(w.dir.path() + "/language", language.toUtf8() + "\n"));
+            QTRY_COMPARE(w.translator.language(), language);
+            QTest::mouseClick(w.window, Qt::LeftButton, {}, w.at(button));
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QVERIFY(QQuickTest::qWaitForPolish(w.window));
+            const int count = menu->property("count").toInt();
+            QVERIFY(count >= 5);
+            for (int i = 0; i < count; ++i) {
+                QQuickItem *entry = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i));
+                QVERIFY(entry);
+                // An item narrower than it asks to be has its text cut short.
+                QVERIFY2(entry->width() >= entry->implicitWidth(),
+                         qPrintable(language + ": " + entry->property("text").toString()));
+            }
+            QMetaObject::invokeMethod(menu, "close");
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        }
+        QVERIFY2(w.warnings.isEmpty(), qPrintable(w.warnings.join('\n')));
+    }
+
     void colorsArePickedFromThePopup() {
         Window w(true);
         QVERIFY(w.window);

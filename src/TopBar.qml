@@ -155,7 +155,21 @@ Rectangle {
 
             Menu {
                 id: menu
+                objectName: "overflowMenu"
                 y: parent.height
+                // As wide as its widest item, so no item is cut short in any
+                // language, and opening leftward from the button, which sits
+                // at the window's right edge.
+                width: {
+                    let widest = 0
+                    for (let i = 0; i < count; ++i) {
+                        const entry = itemAt(i)
+                        if (entry)
+                            widest = Math.max(widest, entry.implicitWidth)
+                    }
+                    return Math.max(200, widest + leftPadding + rightPadding)
+                }
+                x: parent.width - width
                 Material.roundedScale: theme.radius
 
                 MenuItem {
