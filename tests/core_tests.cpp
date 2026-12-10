@@ -3,6 +3,9 @@
 // fake OpenRGB server, never real hardware.
 
 #include <QFile>
+#include <QLocalSocket>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTemporaryDir>
@@ -16,9 +19,20 @@
 #include "connection.h"
 #include "effects.h"
 #include "fakeopenrgb.h"
+#include "instance.h"
 #include "layout.h"
 #include "openrgbclient.h"
 #include "openrgbprotocol.h"
+#include "platform.h"
+
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <csignal>
+#include <unistd.h>
+#endif
 
 using namespace OpenRgb;
 
@@ -351,19 +365,143 @@ private slots:
 
     void connectionSaysWhyOpenRgbStopped() {
         // An "openrgb" that complains and exits without ever listening.
-        QTemporaryDir dir;
-        const QString program = dir.filePath("openrgb");
-        QFile script(program);
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("#!/bin/sh\necho 'Could not open i2c bus'\nexit 3\n");
-        script.close();
-        script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("FAKE_TOOL_OUTPUT", "Could not open i2c bus");
+        qputenv("FAKE_TOOL_EXIT", "3");
+        const auto unset = qScopeGuard([] {
+            qunsetenv("FAKE_TOOL_OUTPUT");
+            qunsetenv("FAKE_TOOL_EXIT");
+        });
 
         OpenRgbClient client;
-        Connection connection(&client, "127.0.0.1", freePort(), program);
+        Connection connection(&client, "127.0.0.1", freePort(), FAKE_TOOL);
         connection.start();
         QTRY_COMPARE(connection.status(), Connection::Failed);
         QVERIFY2(connection.detail().contains("Could not open i2c bus"), qPrintable(connection.detail()));
+    }
+
+    // --- The platform seam ---------------------------------------------
+
+    void xdgAutostartWritesAndRemovesItsEntry() {
+        QTemporaryDir dir;
+        XdgAutostart autostart(dir.filePath("autostart"), "/opt/lumen/lumen");
+        QVERIFY(!autostart.enabled());
+        QVERIFY(autostart.setEnabled(true));
+        QVERIFY(autostart.enabled());
+        QFile file(autostart.path());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(file.readAll().contains("Exec=/opt/lumen/lumen --background\n"));
+        file.close();
+        QVERIFY(autostart.setEnabled(false));
+        QVERIFY(!autostart.enabled());
+        // Turning off what is already off is fine.
+        QVERIFY(autostart.setEnabled(false));
+    }
+
+    void runKeyAutostartWritesAndRemovesItsValue() {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath("run.ini");
+        RunKeyAutostart autostart(ini, QSettings::IniFormat, "C:/Program Files/Lumen/lumen.exe");
+        QVERIFY(!autostart.enabled());
+        QVERIFY(autostart.setEnabled(true));
+        QVERIFY(autostart.enabled());
+        // Quoted, since the path may hold spaces.
+        QVERIFY2(autostart.command().startsWith('"') && autostart.command().endsWith("lumen.exe\" --background"),
+                 qPrintable(autostart.command()));
+        QCOMPARE(QSettings(ini, QSettings::IniFormat).value("Lumen").toString(), autostart.command());
+        QVERIFY(autostart.setEnabled(false));
+        QVERIFY(!autostart.enabled());
+        QVERIFY(!QSettings(ini, QSettings::IniFormat).contains("Lumen"));
+    }
+
+    void backendStartsAtLoginThroughItsAutostart() {
+        QTemporaryDir dir;
+        Backend::Options o = options(freePort());
+        o.connectNow = false;
+        auto autostart = std::make_shared<XdgAutostart>(dir.path(), "lumen");
+        o.autostart = autostart;
+        Backend backend(o);
+        QSignalSpy changed(&backend, &Backend::startAtLoginChanged);
+        QVERIFY(!backend.startAtLogin());
+        backend.setStartAtLogin(true);
+        QVERIFY(backend.startAtLogin());
+        QVERIFY(autostart->enabled());
+        backend.setStartAtLogin(false);
+        QVERIFY(!autostart->enabled());
+        QCOMPARE(changed.count(), 2);
+    }
+
+    void backendWithoutAutostartNeverStartsAtLogin() {
+        Backend::Options o = options(freePort());
+        o.connectNow = false;
+        Backend backend(o);
+        backend.setStartAtLogin(true);
+        QVERIFY(!backend.startAtLogin());
+    }
+
+    void instanceNameIsPerUser() {
+        const QString name = Platform::instanceName();
+        QCOMPARE(Platform::instanceName(), name);
+#ifdef Q_OS_WIN
+        // A pipe name, carrying the user's SID.
+        QVERIFY2(name.startsWith("lumen-S-1-5-") && !name.contains('\\'), qPrintable(name));
+#else
+        QVERIFY2(name.endsWith(QString("/lumen-%1.sock").arg(getuid())), qPrintable(name));
+#endif
+    }
+
+    void instanceAnswersOnItsName() {
+        // Beside the real name, so a Lumen running on this machine is left alone.
+        const QString name = Platform::instanceName() + QString("-test-%1").arg(QCoreApplication::applicationPid());
+        Instance instance([](const QJsonObject &request) {
+            return QJsonObject{{"ok", true}, {"cmd", request.value("cmd")}};
+        });
+        QVERIFY(instance.listen(name));
+        QLocalSocket socket;
+        socket.connectToServer(name);
+        QTRY_COMPARE(socket.state(), QLocalSocket::ConnectedState);
+        socket.write("{\"cmd\":\"ping\"}\n");
+        QTRY_VERIFY(socket.canReadLine());
+        const QJsonObject reply = QJsonDocument::fromJson(socket.readLine()).object();
+        QVERIFY(reply.value("ok").toBool());
+        QCOMPARE(reply.value("cmd").toString(), QString("ping"));
+    }
+
+    void sessionEndCallsBackOnce() {
+        QObject owner;
+        int calls = 0;
+        Platform::watchSessionEnd(&owner, [&] { ++calls; });
+#ifdef Q_OS_WIN
+        // What Windows sends every top-level window at logoff and shutdown.
+        HWND window = nullptr;
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            [](HWND w, LPARAM found) -> BOOL {
+                wchar_t name[64];
+                if (GetClassNameW(w, name, 64) > 0 && wcscmp(name, L"LumenSessionEnd") == 0) {
+                    *reinterpret_cast<HWND *>(found) = w;
+                    return FALSE;
+                }
+                return TRUE;
+            },
+            reinterpret_cast<LPARAM>(&window));
+        QVERIFY(window);
+        QCOMPARE(SendMessageW(window, WM_QUERYENDSESSION, 0, 0), LRESULT(TRUE));
+        // The session goes on after all: nothing to do.
+        SendMessageW(window, WM_ENDSESSION, FALSE, 0);
+        QCOMPARE(calls, 0);
+        // The callback runs before the message returns; Windows may stop the
+        // process right after.
+        SendMessageW(window, WM_ENDSESSION, TRUE, 0);
+        QCOMPARE(calls, 1);
+        SendMessageW(window, WM_ENDSESSION, TRUE, 0);
+        QCOMPARE(calls, 1);
+#else
+        ::raise(SIGTERM);
+        QTRY_COMPARE(calls, 1);
+        ::raise(SIGINT);
+        QTest::qWait(100);
+        QCOMPARE(calls, 1);
+#endif
     }
 
     // --- Effects -------------------------------------------------------
@@ -445,21 +583,21 @@ private slots:
         feed.setFrame(QRectF(0.6, 0.3, 0.4, 0.4)); // x 0.6-1.0, y 0.3-0.7
         auto effect = Effects::make("screen");
         effect->configure(Effects::sanitize("screen", {{"saturation", 0}, {"floor", 0}, {"reach", 10}}), {});
-        const auto near = [](const Rgb &c, float r, float g, float b) {
+        const auto about = [](const Rgb &c, float r, float g, float b) {
             return std::abs(c.r - r) < 0.05f && std::abs(c.g - g) < 0.05f && std::abs(c.b - b) < 0.05f;
         };
         // Beside the top half of the left edge, far or near: red. Above the
         // right half: green. A corner takes the corner. Inside, the spot.
-        QVERIFY(near(effect->sample(0.1f, 0.35f, 0, 0), 1, 0, 0));
-        QVERIFY(near(effect->sample(0.55f, 0.35f, 0, 0), 1, 0, 0));
-        QVERIFY(near(effect->sample(0.95f, 0.05f, 0, 0), 0, 1, 0));
-        QVERIFY(near(effect->sample(1.5f, 0.95f, 0, 0), 1, 1, 1));
-        QVERIFY(near(effect->sample(0.62f, 0.68f, 0, 0), 0, 0, 1));
+        QVERIFY(about(effect->sample(0.1f, 0.35f, 0, 0), 1, 0, 0));
+        QVERIFY(about(effect->sample(0.55f, 0.35f, 0, 0), 1, 0, 0));
+        QVERIFY(about(effect->sample(0.95f, 0.05f, 0, 0), 0, 1, 0));
+        QVERIFY(about(effect->sample(1.5f, 0.95f, 0, 0), 1, 1, 1));
+        QVERIFY(about(effect->sample(0.62f, 0.68f, 0, 0), 0, 0, 1));
         // The floor lifts black.
         grid.colors = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
         feed.push(grid);
         effect->configure(Effects::sanitize("screen", {{"saturation", 0}, {"floor", 20}}), {});
-        QVERIFY(near(effect->sample(0.1f, 0.5f, 0, 0), 0.2f, 0.2f, 0.2f));
+        QVERIFY(about(effect->sample(0.1f, 0.5f, 0, 0), 0.2f, 0.2f, 0.2f));
         // Nothing captured: the stand-in picture, never black.
         feed.clear();
         QVERIFY(!feed.live());

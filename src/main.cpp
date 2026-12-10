@@ -10,19 +10,17 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
-#include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QTimer>
-#include <csignal>
 #include <cstdio>
-#include <sys/socket.h>
-#include <unistd.h>
+#include <utility>
 
 #include "backend.h"
 #include "effects.h"
 #include "fakeopenrgb.h"
 #include "instance.h"
 #include "paintitems.h"
+#include "platform.h"
 #include "theme.h"
 #include "translator.h"
 #include "windowhost.h"
@@ -121,30 +119,6 @@ int runCommand(int argc, char *argv[]) {
     return 0;
 }
 
-// SIGTERM (the session ending) and SIGINT become a normal quit, so the
-// devices are handed back and the layout saved.
-int signalPipe[2];
-
-void watchSignals(QObject *parent) {
-    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) != 0)
-        return;
-    auto *notifier = new QSocketNotifier(signalPipe[1], QSocketNotifier::Read, parent);
-    QObject::connect(notifier, &QSocketNotifier::activated, parent, [] {
-        char byte;
-        if (::read(signalPipe[1], &byte, 1) > 0)
-            QCoreApplication::quit();
-    });
-    struct sigaction action {};
-    action.sa_handler = [](int) {
-        const char byte = 1;
-        [[maybe_unused]] const ssize_t written = ::write(signalPipe[0], &byte, 1);
-    };
-    sigemptyset(&action.sa_mask);
-    action.sa_flags = SA_RESTART;
-    sigaction(SIGTERM, &action, nullptr);
-    sigaction(SIGINT, &action, nullptr);
-}
-
 QVector<QColor> palette(const Theme &theme) {
     QVector<QColor> colors;
     const QVariantMap all = theme.colors();
@@ -192,7 +166,6 @@ int runApp(int argc, char *argv[]) {
     }
 
     Backend::Options options;
-    options.executable = QCoreApplication::applicationFilePath();
     options.demo = demo;
     if (demo) {
         options.port = fake.port();
@@ -203,10 +176,8 @@ int runApp(int argc, char *argv[]) {
     } else {
         options.configPath =
             QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/lumen.json";
-        options.autostartDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/autostart";
-        // A bare name that isn't executable reads as "not installed".
-        const QString openrgb = QStandardPaths::findExecutable("openrgb");
-        options.openrgb = openrgb.isEmpty() ? QString("openrgb") : openrgb;
+        options.autostart = Platform::autostart(QCoreApplication::applicationFilePath());
+        options.openrgb = Platform::openRgbProgram();
     }
     Backend backend(options);
     backend.setPalette(palette(theme));
@@ -215,8 +186,19 @@ int runApp(int argc, char *argv[]) {
 
     WindowHost host(&backend, &theme, &translator);
     QObject::connect(&backend, &Backend::quitRequested, &app, &QCoreApplication::quit, Qt::QueuedConnection);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &backend, [&] { backend.shutdown(); });
-    watchSignals(&app);
+    // Quitting, and the session ending, hand the devices back and save the
+    // layout, once. The session's end can come before or instead of a quit:
+    // Windows stops the process right after telling it.
+    bool shutDown = false;
+    const auto shutdownOnce = [&] {
+        if (!std::exchange(shutDown, true))
+            backend.shutdown();
+    };
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &backend, shutdownOnce);
+    Platform::watchSessionEnd(&app, [&] {
+        shutdownOnce();
+        QCoreApplication::quit();
+    });
 
     Instance instance([&](const QJsonObject &request) -> QJsonObject {
         const QString cmd = request.value("cmd").toString();

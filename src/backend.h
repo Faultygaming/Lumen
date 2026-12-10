@@ -15,6 +15,7 @@
 #include "layout.h"
 #include "openrgbclient.h"
 #include "piecemodel.h"
+#include "platform.h"
 #include "screensource.h"
 
 // The app's state and actions, for the window: the connection to OpenRGB,
@@ -65,15 +66,14 @@ public:
         quint16 port = 6742;
         // The openrgb binary to start when nothing listens; empty never starts one.
         QString openrgb;
-        // Where "start with the desktop" puts its entry; empty turns it off.
-        QString autostartDir;
-        // The command that entry runs.
-        QString executable;
+        // The desktop's start-at-login entry; null turns the choice off.
+        std::shared_ptr<Autostart> autostart;
         bool demo = false;
         // Tests and look runs don't connect until asked.
         bool connectNow = true;
-        // Where Screen glow's pictures come from; empty uses the desktop
-        // portal, except in the demo, which never captures the real screen.
+        // Where Screen glow's pictures come from; empty uses the platform's
+        // (see platform.h), except in the demo, which never captures the real
+        // screen.
         std::function<std::unique_ptr<ScreenSource>()> screenSource;
     };
 
@@ -230,7 +230,6 @@ private:
     int deviceIndex(const QString &key) const;
     const OpenRgb::Zone *zoneOf(const Piece &piece) const;
     QString newId() const;
-    QString autostartPath() const;
 
     Options m_options;
     Document m_doc;

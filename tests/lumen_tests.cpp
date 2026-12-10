@@ -259,6 +259,9 @@ private slots:
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
+#ifdef Q_OS_WIN
+        QSKIP("Hyprland, and this test's bash hyprctl, are Unix-only");
+#endif
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
         QTemporaryDir dir, hypr;
@@ -288,6 +291,9 @@ private slots:
     }
 
     void themeReachesHyprlandOnceItListens() {
+#ifdef Q_OS_WIN
+        QSKIP("Hyprland, and this test's bash hyprctl, are Unix-only");
+#endif
         QTemporaryDir dir, hypr;
         const QString command = fakeHyprctl(hypr.path());
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));

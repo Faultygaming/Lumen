@@ -5,9 +5,10 @@
 #include <QObject>
 #include <functional>
 
-// One Lumen per user. The first one listens on a socket in the runtime
-// directory; a second launch hands it its request (show the window, or a
-// command-line request such as `lumen effect fire`) and exits.
+// One Lumen per user. The first one listens on a local socket (a named pipe
+// on Windows; Platform::instanceName()); a second launch hands it its request
+// (show the window, or a command-line request such as `lumen effect fire`)
+// and exits.
 class Instance : public QObject {
     Q_OBJECT
 
@@ -16,12 +17,12 @@ public:
 
     explicit Instance(Handler handler, QObject *parent = nullptr);
 
-    static QString socketPath();
+    static QString defaultName();
     // Sends one request to the running Lumen and waits briefly for its
     // answer. False when no Lumen answers.
-    static bool send(const QJsonObject &request, QJsonObject *reply, const QString &path = socketPath());
+    static bool send(const QJsonObject &request, QJsonObject *reply, const QString &name = defaultName());
 
-    bool listen(const QString &path = socketPath());
+    bool listen(const QString &name = defaultName());
 
 private:
     QLocalServer m_server;

@@ -1,7 +1,5 @@
 #include "backend.h"
 
-#include "screencast.h"
-
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -156,7 +154,7 @@ Backend::Backend(const Options &options, QObject *parent)
     if (m_options.screenSource)
         m_screen = m_options.screenSource();
     else if (!m_options.demo)
-        m_screen = std::make_unique<ScreenCast>();
+        m_screen = Platform::screenSource();
     if (m_screen) {
         connect(m_screen.get(), &ScreenSource::grid, this, [](const ScreenGrid &grid) { ScreenFeed::instance().push(grid); });
         connect(m_screen.get(), &ScreenSource::stateChanged, this, [this] {
@@ -1114,38 +1112,14 @@ void Backend::save() {
     file.commit();
 }
 
-QString Backend::autostartPath() const {
-    return m_options.autostartDir.isEmpty() ? QString() : m_options.autostartDir + "/lumen.desktop";
-}
-
-bool Backend::startAtLogin() const {
-    const QString path = autostartPath();
-    return !path.isEmpty() && QFile::exists(path);
-}
+bool Backend::startAtLogin() const { return m_options.autostart && m_options.autostart->enabled(); }
 
 void Backend::setStartAtLogin(bool on) {
-    const QString path = autostartPath();
-    if (path.isEmpty() || on == startAtLogin())
+    if (!m_options.autostart || on == startAtLogin())
         return;
-    if (on) {
-        QDir().mkpath(m_options.autostartDir);
-        QSaveFile file(path);
-        file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly))
-            return;
-        file.write(QString("[Desktop Entry]\n"
-                           "Type=Application\n"
-                           "Name=Lumen\n"
-                           "Comment=Keeps your lighting running\n"
-                           "Exec=%1 --background\n"
-                           "Icon=lumen\n"
-                           "NoDisplay=true\n")
-                       .arg(m_options.executable)
-                       .toUtf8());
-        file.commit();
-    } else {
-        QFile::remove(path);
-    }
+    if (!m_options.autostart->setEnabled(on))
+        qWarning("lumen: couldn't change starting with the desktop");
+    // Also after a failure, so a switch the user flipped shows what's true.
     emit startAtLoginChanged();
 }
 

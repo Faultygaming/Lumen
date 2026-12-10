@@ -1,10 +1,9 @@
 #include "instance.h"
 
-#include <QDir>
 #include <QJsonDocument>
 #include <QLocalSocket>
-#include <QStandardPaths>
-#include <unistd.h>
+
+#include "platform.h"
 
 Instance::Instance(Handler handler, QObject *parent) : QObject(parent), m_handler(std::move(handler)) {
     connect(&m_server, &QLocalServer::newConnection, this, [this] {
@@ -23,16 +22,11 @@ Instance::Instance(Handler handler, QObject *parent) : QObject(parent), m_handle
     });
 }
 
-QString Instance::socketPath() {
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
-    if (dir.isEmpty())
-        dir = QDir::tempPath();
-    return dir + QString("/lumen-%1.sock").arg(getuid());
-}
+QString Instance::defaultName() { return Platform::instanceName(); }
 
-bool Instance::send(const QJsonObject &request, QJsonObject *reply, const QString &path) {
+bool Instance::send(const QJsonObject &request, QJsonObject *reply, const QString &name) {
     QLocalSocket socket;
-    socket.connectToServer(path);
+    socket.connectToServer(name);
     if (!socket.waitForConnected(500))
         return false;
     socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
@@ -47,10 +41,10 @@ bool Instance::send(const QJsonObject &request, QJsonObject *reply, const QStrin
     return true;
 }
 
-bool Instance::listen(const QString &path) {
+bool Instance::listen(const QString &name) {
     // Nothing answered on the socket, so a file left there is from a Lumen
-    // that didn't exit cleanly.
-    QLocalServer::removeServer(path);
+    // that didn't exit cleanly. (Windows' pipes leave nothing behind.)
+    QLocalServer::removeServer(name);
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
-    return m_server.listen(path);
+    return m_server.listen(name);
 }
