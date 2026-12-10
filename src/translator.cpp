@@ -207,10 +207,11 @@ void Translator::reload() {
     }
     // Dates, numbers, and Qt's own day and month names follow the language
     // too, and right-to-left languages mirror the window.
-    // With the system's language, its own formats too (a Canadian English
-    // system keeps its dates); the direction is the language's.
+    // Following the system, its own formats too (Windows keeps them apart
+    // from the display language: English menus with Dutch dates); the
+    // direction is the language's.
     const QLocale locale = formatLocale(language);
-    QLocale::setDefault(fromSystem && QLocale::system().language() == locale.language() ? QLocale::system() : locale);
+    QLocale::setDefault(fromSystem ? QLocale::system() : locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());
     emit changed();
 }

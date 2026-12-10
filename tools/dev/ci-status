@@ -10,14 +10,23 @@ wait=0
 [ "${1:-}" = --wait ] && { wait=1; shift; }
 sha="$(git rev-parse "${1:-HEAD}")"
 LOG="${LOG:-${TMPDIR:-/tmp}/lumen-ci-status.log}"
-api() { curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/$1"; }
+# Without a login GitHub allows 60 requests an hour; when they're used up,
+# wait for the reset (asking about the limit costs none).
+api() {
+  local reset
+  if [ "$(curl -fsSL https://api.github.com/rate_limit | jq .rate.remaining)" = 0 ]; then
+    reset="$(curl -fsSL https://api.github.com/rate_limit | jq .rate.reset)"
+    sleep $((reset - $(date +%s) + 5))
+  fi
+  curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$repo/$1"
+}
 
 while :; do
   runs="$(api "actions/runs?head_sha=$sha&per_page=20")"
   pending="$(jq '[.workflow_runs[] | select(.status != "completed")] | length' <<<"$runs")"
   count="$(jq '.workflow_runs | length' <<<"$runs")"
   if [ "$wait" = 0 ] || { [ "$count" -gt 0 ] && [ "$pending" = 0 ]; }; then break; fi
-  sleep 60
+  sleep 240
 done
 
 {
