@@ -59,18 +59,17 @@ jobs:
           $dir = 'C:\InnoSetup-6.7.3'
           $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$dir", "/LOG=$env:RUNNER_TEMP\innosetup.log" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\innosetup.log" -Tail 30; throw "Inno Setup's installer exited $($p.ExitCode)" }
-          # It may upgrade the preinstalled copy in place rather than use /DIR.
-          $iscc = @("$dir\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } |
-                  Where-Object { (Get-Item $_).VersionInfo.FileVersion -like '6.7.3*' } | Select-Object -First 1
-          if (-not $iscc) {
-            $found = @(Get-ChildItem -Path $dir, "${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6", "$env:LOCALAPPDATA\Programs\Inno Setup 6" -Filter ISCC.exe -ErrorAction SilentlyContinue |
-                       ForEach-Object { "$($_.FullName) [$($_.VersionInfo.FileVersion)]" }) -join '; '
-            $log = (Get-Content "$env:RUNNER_TEMP\innosetup.log" -Tail 8 -ErrorAction SilentlyContinue) -join ' / '
-            "::error title=Inno Setup::no ISCC.exe 6.7.3 after installing it. Found: $found. Log: $log"
+          # Its exes carry no numeric file version (0.0.0.0), so the banner
+          # ISCC prints is the check.
+          $iscc = "$dir\ISCC.exe"
+          $banner = if (Test-Path $iscc) { (& cmd /c "`"$iscc`" /? 2>&1" | Out-String) } else { 'missing' }
+          if ($banner -notmatch '6\.7\.3') {
+            "::error title=Inno Setup::$iscc isn't 6.7.3: $(($banner -split "`n" | Select-Object -First 3) -join ' / ')"
             exit 1
           }
-          "::notice title=Inno Setup::$iscc $((Get-Item $iscc).VersionInfo.FileVersion)"
+          "::notice title=Inno Setup::$iscc $(($banner -split "`n" | Where-Object { $_ -match '6\.7\.3' } | Select-Object -First 1).Trim())"
           "ISCC=$iscc" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          exit 0
 
       - name: Qt archives cache
         uses: actions/cache@v4
